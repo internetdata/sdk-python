@@ -61,15 +61,14 @@ def missing_members(condition: Conditions, result: Any) -> list[str]:
 
     A bogon's answer reports nothing missing: it is synthesized in the widest shape, so
     every member is present but a user agent's verdict, which this client leaves out for a
-    bogon and which no plan gap explains. A member the type holds as False, "" or an empty
-    object (a flag, ``asn.type``, ``company``, ``abuse``) is missing when the served answer
-    lacked it, and a term inside the object reports the object's name (``company``).
+    bogon and which no plan gap explains. A term inside a missing object reports the
+    object's name (``company``).
     """
     if getattr(result, "is_bogon", False) is True:
         return []
     missing: list[str] = []
     for one in _as_list(condition):
-        _collect_missing(one, result, "", missing, None)
+        _collect_missing(one, result, "", missing)
     return missing
 
 
@@ -116,33 +115,18 @@ def _collect_missing(
     value: Any,
     prefix: str,
     missing: list[str],
-    served: Any,
 ) -> None:
-    """`served` is the wire object `value` was read from, when its parent knew it: only the
-    answer itself carries `raw`, so a held member of an object inside it reads its parent's."""
-    if served is None:
-        served = getattr(value, "raw", None)
     for member, want in condition.items():
         if constraint_count(want) == 0:
             continue
         path = f"{prefix}{member}"
         got = getattr(value, member, None)
-        if got is None or _left_out(value, member, served):
+        if got is None:
             if path not in missing:
                 missing.append(path)
             continue
         if isinstance(want, dict) and not _is_bound(want) and _populated(got):
-            inner = served.get(member) if isinstance(served, dict) else None
-            _collect_missing(want, got, f"{path}.", missing, inner)
-
-
-def _left_out(value: Any, member: str, served: Any) -> bool:
-    """Whether the served answer lacked a member the type holds as False or "". The type
-    reads it so either way, so only the wire object tells; an answer with none (a bogon's,
-    or one built by hand) reads as it was built."""
-    fields = getattr(value, "__dataclass_fields__", {})
-    held = member in fields and fields[member].metadata.get("held")
-    return bool(held and served and member not in served)
+            _collect_missing(want, got, f"{path}.", missing)
 
 
 def _populated(value: Any) -> bool:

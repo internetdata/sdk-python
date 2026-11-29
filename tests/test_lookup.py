@@ -23,8 +23,8 @@ import pytest
 from helpers import (
     API,
     API_KEY,
-    HELD_FLAGS,
-    HELD_OBJECTS,
+    LEFT_OUT_FLAGS,
+    LEFT_OUT_OBJECTS,
     LIST_PATH,
     TESTDATA,
     ClientFactory,
@@ -41,6 +41,7 @@ import internetdata
 from internetdata import (
     AsnResult,
     AsyncInternetData,
+    CappedAnswerError,
     DomainResult,
     Entitlement,
     EntitlementPlanTier,
@@ -429,6 +430,59 @@ def test_my_ip_reads_the_calling_address(make_client: ClientFactory) -> None:
     assert result.is_vpn is None, "not in the free plan's answer"
 
 
+def test_my_ip_with_a_capped_answer_raises_it_and_is_still_not_cached(
+    make_client: ClientFactory,
+) -> None:
+    body = answer("8.8.8.8", cap_reached=True)
+    stub = Stub({"/myip": {"body": body}})
+    client = make_client(transport=stub.transport, retries=2)
+
+    for _ in range(2):
+        with pytest.raises(CappedAnswerError) as caught:
+            client.my_ip()
+        assert caught.value.result.ip == "8.8.8.8" and caught.value.result.cap_reached is True
+
+    assert len(stub.requests) == 2, "my_ip asks every time, capped or not"
+
+
+@pytest.mark.parametrize("cache", [True, False])
+def test_a_capped_answer_is_the_sdks_quota_exceeded_with_a_fixed_message_and_no_option_turns_it_off(
+    make_client: ClientFactory, cache: bool
+) -> None:
+    stub = Stub({"/8.8.8.8": {"body": answer("8.8.8.8", cap_reached=True)}})
+    client = make_client(transport=stub.transport, cache=cache, retries=3, timeout=5)
+
+    with pytest.raises(InternetDataError) as caught:
+        client.lookup("8.8.8.8", retries=3, timeout=5)
+
+    err = caught.value
+    assert isinstance(err, CappedAnswerError)
+    assert (err.kind, err.retryable, err.status) == ("quota_exceeded", False, 200)
+    assert err.message == (
+        "this organization's lookups with every field are used up; this answer has the basics"
+    )
+    assert len(stub.requests) == 1, "never retried"
+
+
+@pytest.mark.parametrize("cap_reached", [False, None])
+def test_an_answer_with_every_field_or_without_a_key_returns(
+    make_client: ClientFactory, cap_reached: bool | None
+) -> None:
+    members = {} if cap_reached is None else {"cap_reached": cap_reached}
+    client = make_client(
+        transport=Stub({"/8.8.8.8": {"body": answer("8.8.8.8", **members)}}).transport
+    )
+
+    assert client.lookup("8.8.8.8").cap_reached is cap_reached
+
+
+def test_a_bogon_never_raises(make_client: ClientFactory) -> None:
+    client = make_client(transport=Stub({}).transport)
+
+    assert client.lookup("10.0.0.1").is_bogon is True
+    assert client.lookup_batch(["10.0.0.1"])["10.0.0.1"].is_bogon is True
+
+
 def test_my_ip_is_not_cached(make_client: ClientFactory) -> None:
     """The cache is keyed by address, and which address this is IS the question - a
     machine that moves between networks would otherwise be told where it used to be."""
@@ -729,18 +783,19 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
 
 
 # The eight flags the free plan's answer leaves out, as a paid one's carries them: a present one of
-# the wrong type is still the server's failure, whatever it is, a null included.
+# the wrong type is still the server's failure, whatever it is, a null included (the spec allows
+# none).
 MALFORMED.update(
     {
         f"{flag} {kind}": ("lookup", answer("8.8.8.8", **{flag: value}))
-        for flag in HELD_FLAGS
+        for flag in LEFT_OUT_FLAGS
         for kind, value in (("null", None), ("a string", "false"), ("a number", 1))
     }
 )
 
 
-# The AS's `type` is the ninth held member, a `str` that the free plan's answer leaves out: one
-# present of another type is the server's failure too, a null included.
+# The AS's `type` is the ninth, a `str` that the free plan's answer leaves out: one present of
+# another type is the server's failure too, a null included.
 MALFORMED.update(
     {
         f"the asn's type {kind}": (
@@ -752,13 +807,13 @@ MALFORMED.update(
 )
 
 
-# `company` and `abuse` are held too, objects the free plan's answer leaves out: one present is
-# still read whole, so a null, another type and an object without a member of its own that the
-# spec requires are the server's failure.
+# `company` and `abuse` are objects the free plan's answer leaves out: one present is read whole,
+# so a null, another type and an object without a member of its own that the spec requires are
+# the server's failure.
 MALFORMED.update(
     {
         f"{name} {kind}": ("lookup", answer("8.8.8.8", **{name: value}))
-        for name in HELD_OBJECTS
+        for name in LEFT_OUT_OBJECTS
         for kind, value in (("null", None), ("a string", "x"), ("a list", []), ("a number", 1))
     }
 )
@@ -808,53 +863,52 @@ def test_an_answer_without_a_required_member_that_has_a_default_is_refused(
         to_result(body)
 
 
-@pytest.mark.parametrize("flag", HELD_FLAGS)
-def test_an_answer_without_a_held_flag_reads_it_false_in_a_lookup_and_a_batch(
+def _read_both_ways(make_client: ClientFactory, body: dict[str, Any]) -> list[Result]:
+    """One served body, read by a lookup and by a batch entry."""
+    stub = Lookups({body["ip"]: {"body": body}})
+    client = make_client(transport=stub.transport, cache=False)
+    found = [client.lookup(body["ip"]), client.lookup_batch([body["ip"]])[body["ip"]]]
+    assert all(isinstance(result, Result) for result in found)
+    return found
+
+
+@pytest.mark.parametrize("flag", LEFT_OUT_FLAGS)
+def test_an_answer_without_a_flag_it_may_leave_out_reads_it_absent_in_a_lookup_and_a_batch(
     make_client: ClientFactory, flag: str
 ) -> None:
     body = answer("8.8.8.8")
     assert flag not in body, "the free plan's answer leaves the eight out"
-    stub = Lookups({"8.8.8.8": {"body": body}})
-    client = make_client(transport=stub.transport, cache=False)
 
-    found = [client.lookup("8.8.8.8"), client.lookup_batch(["8.8.8.8"])["8.8.8.8"]]
-
-    for result in found:
-        assert isinstance(result, Result)
-        assert getattr(result, flag) is False
+    for result in _read_both_ways(make_client, body):
+        assert getattr(result, flag) is None, "absent, never false"
         assert flag not in result.raw
         assert result.flagged(flag) is False  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("flag", HELD_FLAGS)
+@pytest.mark.parametrize("flag", LEFT_OUT_FLAGS)
 @pytest.mark.parametrize("served", [True, False])
-def test_a_held_flag_an_answer_carries_reads_as_served(flag: str, served: bool) -> None:
+def test_a_flag_an_answer_carries_reads_as_served(flag: str, served: bool) -> None:
     result = to_result(answer("8.8.8.8", **{flag: served}))
     assert getattr(result, flag) is served
     assert result.raw[flag] is served
 
 
-@pytest.mark.parametrize("flag", HELD_FLAGS)
+@pytest.mark.parametrize("flag", LEFT_OUT_FLAGS)
 @pytest.mark.parametrize("value", [None, "false", 0, 1, [], {}])
-def test_a_held_flag_that_is_no_bool_is_refused_in_a_batch_entry_too(flag: str, value: Any) -> None:
+def test_a_flag_that_is_no_bool_is_refused_in_a_batch_entry_too(flag: str, value: Any) -> None:
     with pytest.raises(ValueError):
         to_result(answer("8.8.8.8", **{flag: value}))
 
 
-def test_an_answer_without_the_asns_type_reads_it_empty_in_a_lookup_and_a_batch(
+def test_an_answer_without_the_asns_type_reads_it_absent_in_a_lookup_and_a_batch(
     make_client: ClientFactory,
 ) -> None:
     body = answer("8.8.8.8")
     assert "type" not in body["asn"], "the free plan's asn carries no type"
-    stub = Lookups({"8.8.8.8": {"body": body}})
-    client = make_client(transport=stub.transport, cache=False)
 
-    found = [client.lookup("8.8.8.8"), client.lookup_batch(["8.8.8.8"])["8.8.8.8"]]
-
-    for result in found:
-        assert isinstance(result, Result)
+    for result in _read_both_ways(make_client, body):
         assert result.asn is not None
-        assert result.asn.type == ""
+        assert result.asn.type is None, "absent, never an empty string"
         assert "type" not in result.raw["asn"]
         assert result.asn.name == body["asn"]["name"], "the rest of the asn reads as served"
 
@@ -873,26 +927,20 @@ def test_an_asn_type_that_is_no_string_is_refused_in_a_batch_entry_too(value: An
         to_result(answer("8.8.8.8", asn={**answer("x")["asn"], "type": value}))
 
 
-def test_an_answer_without_company_and_abuse_reads_each_empty_in_a_lookup_and_a_batch(
+def test_an_answer_without_company_and_abuse_reads_each_absent_in_a_lookup_and_a_batch(
     make_client: ClientFactory,
 ) -> None:
     body = answer("8.8.8.8")
     assert not {"company", "abuse"} & body.keys(), "the free plan's answer carries neither"
-    stub = Lookups({"8.8.8.8": {"body": body}})
-    client = make_client(transport=stub.transport, cache=False)
 
-    found = [client.lookup("8.8.8.8"), client.lookup_batch(["8.8.8.8"])["8.8.8.8"]]
-
-    for result in found:
-        assert isinstance(result, Result)
-        assert result.company == Company(name="", domain="")
-        assert result.abuse == AbuseContact(email="")
-        assert result.company.type is None and result.abuse.phone is None
+    for result in _read_both_ways(make_client, body):
+        assert result.company is None, "absent, never an empty object"
+        assert result.abuse is None
         assert not {"company", "abuse"} & result.raw.keys()
         assert result.hostname == body["hostname"], "the rest of the answer reads as served"
 
 
-@pytest.mark.parametrize("name", HELD_OBJECTS)
+@pytest.mark.parametrize("name", LEFT_OUT_OBJECTS)
 def test_a_company_and_an_abuse_an_answer_carries_read_as_served(name: str) -> None:
     result = to_result(answer("8.8.8.8", **{name: PAID[name]}))
     assert result.raw[name] == PAID[name]
@@ -900,7 +948,7 @@ def test_a_company_and_an_abuse_an_answer_carries_read_as_served(name: str) -> N
         assert getattr(getattr(result, name), member) == value
 
 
-@pytest.mark.parametrize("name", HELD_OBJECTS)
+@pytest.mark.parametrize("name", LEFT_OUT_OBJECTS)
 def test_a_company_and_an_abuse_served_empty_are_refused_for_the_members_they_must_carry(
     name: str,
 ) -> None:
@@ -909,44 +957,34 @@ def test_a_company_and_an_abuse_served_empty_are_refused_for_the_members_they_mu
         to_result(answer("8.8.8.8", **{name: {}}))
 
 
-def test_company_and_abuse_keep_the_type_and_the_constructor_they_had() -> None:
-    """A minor never moves a member of a public type: the object itself, with no default, so a
-    `Result` built by hand still names both, and never `None`."""
+def test_every_member_an_answer_may_leave_out_is_optional_and_a_null_is_refused() -> None:
+    """The eleven read None when absent: typed optional with a default of None, so a type built
+    by hand names none of them, and marked so that a present null is still refused."""
     hints = typing.get_type_hints(Result)
     members = {f.name: f for f in dataclasses.fields(Result)}
-    assert hints["company"] is Company
-    assert hints["abuse"] is AbuseContact
-    for name in HELD_OBJECTS:
-        assert members[name].default is dataclasses.MISSING, name
+    for flag in LEFT_OUT_FLAGS:
+        assert hints[flag] == bool | None, flag
+    assert hints["company"] == Company | None
+    assert hints["abuse"] == AbuseContact | None
+    for name in (*LEFT_OUT_FLAGS, *LEFT_OUT_OBJECTS):
+        assert members[name].default is None, name
+        assert members[name].metadata.get("never_null") is True, name
         assert not _wire_required(members[name]), name
+    asn = {f.name: f for f in dataclasses.fields(Asn)}["type"]
+    assert typing.get_type_hints(Asn)["type"] == str | None
+    assert asn.default is None and asn.metadata.get("never_null") is True
+    assert not _wire_required(asn)
+    assert Asn(asn=0, name="", domain="", prefix="").type is None
+
+
+def test_a_bogon_carries_every_member_an_answer_may_leave_out() -> None:
+    """The bogon is the widest shape, so none of the eleven reads absent there."""
     bogon = bogon_result("10.0.0.1")
+    for flag in LEFT_OUT_FLAGS:
+        assert getattr(bogon, flag) is False, flag
     assert bogon.company == Company(name="", domain="", type="", country="")
-    assert bogon.abuse.email == ""
-
-
-def test_the_asns_type_keeps_the_type_and_the_constructor_it_had() -> None:
-    """A minor never moves a member of a public type: `str`, with no default, so an `Asn`
-    built by hand still names it."""
-    member = {f.name: f for f in dataclasses.fields(Asn)}["type"]
-    assert typing.get_type_hints(Asn)["type"] is str
-    assert member.default is dataclasses.MISSING
-    assert not _wire_required(member)
-    assert Asn(asn=0, name="", domain="", type="hosting", prefix="").type == "hosting"
-    with pytest.raises(TypeError):
-        Asn(asn=0, name="", domain="", prefix="")  # type: ignore[call-arg]
-
-
-def test_the_eight_flags_keep_the_type_and_the_constructor_they_had() -> None:
-    """A minor never moves a member of a public type: `bool`, with no default except
-    `is_bot`'s, so a `Result` built by hand still names the seven."""
-    hints = typing.get_type_hints(Result)
-    members = {f.name: f for f in dataclasses.fields(Result)}
-    for flag in HELD_FLAGS:
-        assert hints[flag] is bool, flag
-    assert members["is_bot"].default is False
-    for flag in HELD_FLAGS[1:]:
-        assert members[flag].default is dataclasses.MISSING, flag
-    assert all(not _wire_required(members[flag]) for flag in HELD_FLAGS)
+    assert bogon.abuse is not None and bogon.abuse.email == ""
+    assert bogon.asn.type == ""
 
 
 def test_a_result_and_an_asn_built_by_hand_need_none_of_the_members_added_since_2_17() -> None:
@@ -960,7 +998,7 @@ def test_a_result_and_an_asn_built_by_hand_need_none_of_the_members_added_since_
         f.name: getattr(bogon, f.name) for f in dataclasses.fields(Result) if f.name not in added
     }
     built = Result(**kept)
-    assert (built.is_bot, built.bot, built.user_agent) == (False, None, None)
+    assert (built.is_bot, built.bot, built.user_agent) == (None, None, None)
 
 
 @pytest.mark.parametrize("case", list(MALFORMED.values()), ids=list(MALFORMED))

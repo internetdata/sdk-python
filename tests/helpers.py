@@ -21,7 +21,7 @@ from typing import Any, NoReturn, Self
 import httpx
 import pytest
 
-from internetdata import Asn, AsyncInternetData, InternetData, Result
+from internetdata import AsyncInternetData, InternetData, Result
 from internetdata._core import AsyncClock, Clock
 
 TESTDATA: dict[str, Any] = json.loads(
@@ -31,9 +31,9 @@ TESTDATA: dict[str, Any] = json.loads(
 API = "https://api.example"
 API_KEY = "secret-key"
 
-# Held at their non-optional public type until the next major, so an answer that leaves one out
-# (the free plan's) reads False and never None. The one list every check on them reads.
-HELD_FLAGS = (
+# The flags an answer may leave out, the free plan's does, and that read None then, never False.
+# The one list every check on them reads.
+LEFT_OUT_FLAGS = (
     "is_bot",
     "is_carrier",
     "is_satellite",
@@ -44,9 +44,8 @@ HELD_FLAGS = (
     "is_bittorrent",
 )
 
-# The objects held the same way: an answer without one reads an empty object of its type, never
-# None, so `raw` is how a test tells it from a served one.
-HELD_OBJECTS = ("company", "abuse")
+# The objects an answer may leave out the same way: None, never an empty object.
+LEFT_OUT_OBJECTS = ("company", "abuse")
 
 LIST_PATH = "/api/v2/database/list"
 DOWNLOAD_PATH = "/api/v2/database/download"
@@ -474,29 +473,14 @@ def answer(ip: str, /, **members: Any) -> dict[str, Any]:
     return {**free, "ip": ip, **members}
 
 
-def as_wire(value: Any, served: Any = None) -> Any:
+def as_wire(value: Any) -> Any:
     """A lookup answer, or any part of it, back in the shape the API serves it: every member
-    this library read as None left out, so is a held member the served answer lacks (the
-    flags, the AS's `type`, `company`, `abuse`), and a tuple as a list. `raw` is not part of it. `served` is the
-    wire object the part was read from, which only the answer itself carries in `raw`."""
+    this library read as None left out, and a tuple as a list. `raw` is not part of it."""
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        served = getattr(value, "raw", None) or served
-        held = (
-            (*HELD_FLAGS, *HELD_OBJECTS)
-            if isinstance(value, Result)
-            else ("type",)
-            if isinstance(value, Asn)
-            else ()
-        )
         return {
-            member.name: as_wire(
-                getattr(value, member.name),
-                served.get(member.name) if isinstance(served, dict) else None,
-            )
+            member.name: as_wire(getattr(value, member.name))
             for member in dataclasses.fields(value)
-            if member.name != "raw"
-            and getattr(value, member.name) is not None
-            and not (served and member.name in held and member.name not in served)
+            if member.name != "raw" and getattr(value, member.name) is not None
         }
     if isinstance(value, tuple):
         return [as_wire(item) for item in value]

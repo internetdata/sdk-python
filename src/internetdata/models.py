@@ -420,11 +420,10 @@ def _date_time(value: Any, name: str) -> datetime.datetime:
 #: without it keeps working: `_record` refuses an answer where it is absent or null.
 _REQUIRED: dict[str, bool] = {"required": True}
 
-#: Marks a member the free plan's answer does not carry that keeps its non-optional type until
-#: the next major: `_record` reads it absent as that type's empty value (False for a flag, ""
-#: for the AS's `type`, an object with each required member empty for `company` and `abuse`),
-#: and still refuses a null, a value of another type, and a present object's own missing member.
-_HELD: dict[str, bool] = {"held": True}
+#: Marks a member an answer may leave out and the spec never lets be null: absent reads None
+#: as any optional member does, and `_record` still refuses a null, a value of another type
+#: and a present object's own missing member.
+_NEVER_NULL: dict[str, bool] = {"never_null": True}
 
 #: Marks a day the spec gives `format: date` that the type hands back as the served string:
 #: `_record` refuses one that is no RFC 3339 full-date on a day its month has, as it refuses
@@ -433,10 +432,7 @@ _DAY: dict[str, bool] = {"day": True}
 
 
 def _wire_required(member: dataclasses.Field[Any]) -> bool:
-    """Whether an answer must carry `member`: it has no default, or it is marked `_REQUIRED`,
-    and it is not a `_HELD` member, which an answer may leave out."""
-    if member.metadata.get("held"):
-        return False
+    """Whether an answer must carry `member`: it has no default, or it is marked `_REQUIRED`."""
     return member.default is dataclasses.MISSING or bool(member.metadata.get("required"))
 
 
@@ -672,12 +668,12 @@ class Location:
 class Asn:
     """The network announcing the address, from IP ASN, on every answer: `asn` is 0 where
     none does. `type` is a paid plan's and a free key's full answers': an answer without it, as the
-    basics are, reads "" here, and the result's `raw["asn"]` says whether the answer carried it."""
+    basics are, reads None."""
 
     asn: int
     name: str
     domain: str
-    type: str = field(metadata=_HELD)
+    type: str | None = field(default=None, metadata=_NEVER_NULL)
     prefix: str
     #: On every answer. Typed optional so an `Asn` built by hand without it still builds;
     #: an answer without it is refused, as the spec requires it.
@@ -689,8 +685,7 @@ class Asn:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Company:
     """Who uses the address, from IP Company, on a paid plan's answer and a free key's full
-    answers. An answer without it reads an empty `Company` on `Result.company` (`name` and
-    `domain` empty), and the result's `raw` says whether the answer carried it."""
+    answers. An answer without it reads None on `Result.company`."""
 
     name: str
     domain: str
@@ -701,8 +696,7 @@ class Company:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AbuseContact:
     """Where to report abuse from the address, from IP Abuse Contact, on a paid plan's answer
-    and a free key's full answers. An answer without it reads an empty `AbuseContact` on
-    `Result.abuse` (`email` empty), and the result's `raw` says whether the answer carried it."""
+    and a free key's full answers. An answer without it reads None on `Result.abuse`."""
 
     email: str
     name: str | None = None
@@ -761,13 +755,14 @@ class Result:
     the address is flagged. That holds inside a shared object too: `location.city` is
     None on a plan without it.
 
-    Eight flags are the exception until the next major: `is_bot`, `is_carrier`,
-    `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`
-    stay plain `bool`s, and read False on an answer that leaves them out, as the basics do, and
-    so does `asn.type`, a `str` that reads "". `company` and `abuse` are held the
-    same way: an answer without them, as the free plan's is, reads an empty `Company` and an
-    empty `AbuseContact` (each required member empty, never None). `raw` holds the members the
+    `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`,
+    `is_bittorrent`, `asn.type`, `company` and `abuse` read None on an answer that leaves them
+    out, as the basics do, never False, "" or an empty object. `raw` holds the members the
     answer carried.
+
+    An answer with every field is a lookup that returns. One with `cap_reached` true, the basics
+    a key past its organization's allowance gets, raises `CappedAnswerError` instead, carrying
+    this type as its `result`.
 
     A detail object that is present but empty (every field `None`, Web IP's an empty
     tuple) means the flag above it is false.
@@ -788,15 +783,14 @@ class Result:
     is_cdn: bool | None = None
     is_anycast: bool
     #: `is_carrier` to `is_bittorrent`, and `is_bot` below, are on a paid plan or a free key's full
-    #: answers. An answer without one, as the basics are, reads False here: `raw` says whether it
-    #: carried it.
-    is_carrier: bool = field(metadata=_HELD)
-    is_satellite: bool = field(metadata=_HELD)
-    is_ssh: bool = field(metadata=_HELD)
-    is_smtp: bool = field(metadata=_HELD)
-    is_web: bool = field(metadata=_HELD)
-    is_dns_resolver: bool = field(metadata=_HELD)
-    is_bittorrent: bool = field(metadata=_HELD)
+    #: answers. An answer without one, as the basics are, reads None here.
+    is_carrier: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_satellite: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_ssh: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_smtp: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_web: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_dns_resolver: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_bittorrent: bool | None = field(default=None, metadata=_NEVER_NULL)
 
     vpn: ClassDetail | None = None
     tor: ClassDetail
@@ -818,26 +812,23 @@ class Result:
     location: Location
     asn: Asn
     #: `company` and `abuse` are on a paid plan or a free key's full answers. An answer without
-    #: one reads an empty object here: `raw` says whether it carried it.
-    company: Company = field(metadata=_HELD)
+    #: one reads None here.
+    company: Company | None = field(default=None, metadata=_NEVER_NULL)
     hostname: str
-    abuse: AbuseContact = field(metadata=_HELD)
+    abuse: AbuseContact | None = field(default=None, metadata=_NEVER_NULL)
     whois: Whois | None = None
     rwhois: Rwhois | None = None
     hosted_domains: HostedDomains | None = None
 
-    #: On answers to a key on the free plan only: False while the answer has every field, True
-    #: once its organization's full answers for the UTC day are used and the answer has the basics.
-    trial_expired: bool | None = None
-
-    #: On answers to a key on a paid plan only: False while the answer has every field, True
-    #: once its organization's overage cap is reached and the answer has the basics. Lookups
-    #: answered past the cap are not billed.
+    #: On every answer to a key: False while the answer has every field, True once its
+    #: organization's allowance is used and the answer has the basics (a free key's full answers
+    #: for the UTC day, a paid key's quota or overage cap). True raises `CappedAnswerError`
+    #: from the call, with this answer as its `result`. None on an answer without a key.
     cap_reached: bool | None = None
 
     #: Whether an automated client, a crawler, a monitor, a scanner or a webhook sender, uses
     #: the address. On a paid plan or a free key's full answers.
-    is_bot: bool = field(default=False, metadata=_HELD)
+    is_bot: bool | None = field(default=None, metadata=_NEVER_NULL)
     #: Whose bot it is, on a paid plan's answers (and a free key's full answers): empty when `is_bot` is
     #: false, None where your plan does not include it.
     bot: BotDetail | None = None
@@ -915,7 +906,7 @@ class AsnResult:
     #: The AS numbers it provides transit to, ascending, up to 20000.
     downstreams: tuple[int, ...] | None = None
     hosted_domains: AsnHostedDomains | None = None
-    trial_expired: bool | None = None
+    #: As `Result.cap_reached`.
     cap_reached: bool | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -1079,7 +1070,7 @@ class DomainResult:
     web: DomainWeb | None = None
     redirects: DomainRedirects | None = None
     backlinks: DomainBacklinks | None = None
-    trial_expired: bool | None = None
+    #: As `Result.cap_reached`.
     cap_reached: bool | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -1159,8 +1150,8 @@ R = TypeVar("R")
 def _record(cls: type[R], body: Any, name: str) -> R:
     """`body` as `cls`, each member read by the type its field names: one with no default
     must be present and is null only where that type allows None, and one defaulting to
-    None reads as None when absent or null, a `_HELD` member as its type's empty value.
-    `raw` is the body itself."""
+    None reads as None when absent or null, a `_NEVER_NULL` member as None when absent and
+    refused null. `raw` is the body itself."""
     body = _of_type(body, name, dict)
     hints = _hints(cls)
     values: dict[str, Any] = {}
@@ -1171,16 +1162,17 @@ def _record(cls: type[R], body: Any, name: str) -> R:
         wire = f"{name}.{member.name}"
         required = _wire_required(member)
         if member.name not in body:
-            if member.metadata.get("held"):
-                (kind,) = _arms(hints[member.name])
-                values[member.name] = _empty(kind)
-            elif required:
+            if required:
                 raise KeyError(wire)
             continue
         value = body[member.name]
         arms = _arms(hints[member.name])
         if value is None:
-            if type(None) not in arms or member.metadata.get("required"):
+            if (
+                type(None) not in arms
+                or member.metadata.get("required")
+                or member.metadata.get("never_null")
+            ):
                 raise ValueError(f"{wire} is null")
             values[member.name] = None
             continue
@@ -1189,22 +1181,6 @@ def _record(cls: type[R], body: Any, name: str) -> R:
         if member.metadata.get("day"):
             _date(values[member.name], wire)
     return cls(**values)
-
-
-def _empty(kind: Any) -> Any:
-    """`kind`'s empty value: what a `_HELD` member an answer left out reads as. An object has
-    each member it must carry at its own empty value and the rest at their defaults."""
-    if isinstance(kind, type) and dataclasses.is_dataclass(kind):
-        hints = _hints(kind)
-        return kind(
-            **{
-                member.name: _empty(hints[member.name])
-                for member in dataclasses.fields(kind)
-                if member.default is dataclasses.MISSING
-                and member.default_factory is dataclasses.MISSING
-            }
-        )
-    return kind()
 
 
 def _value(value: Any, kind: Any, name: str) -> Any:
