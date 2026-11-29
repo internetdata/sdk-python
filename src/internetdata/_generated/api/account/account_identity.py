@@ -64,10 +64,9 @@ def sync_detailed(
      The identity behind this credential: what it is, the organization it is
     scoped to, and the scopes it currently holds.
 
-    `user` is present for an OAuth token and absent for an API key, which
-    has an organization but no person behind it. `credential.kind` says
-    which you are holding, so a client can branch without guessing from a
-    missing field.
+    `user` is the person the token acts for, and `credential.kind` reads
+    `oauth`. An API key holds no account-management scope, so this
+    endpoint answers a key with `403` rather than an identity.
 
     Narrower than what the console shows its own user on purpose: an
     integration needs a name to display and an organization to address, not
@@ -103,10 +102,9 @@ def sync(
      The identity behind this credential: what it is, the organization it is
     scoped to, and the scopes it currently holds.
 
-    `user` is present for an OAuth token and absent for an API key, which
-    has an organization but no person behind it. `credential.kind` says
-    which you are holding, so a client can branch without guessing from a
-    missing field.
+    `user` is the person the token acts for, and `credential.kind` reads
+    `oauth`. An API key holds no account-management scope, so this
+    endpoint answers a key with `403` rather than an identity.
 
     Narrower than what the console shows its own user on purpose: an
     integration needs a name to display and an organization to address, not
@@ -138,10 +136,9 @@ async def asyncio_detailed(
      The identity behind this credential: what it is, the organization it is
     scoped to, and the scopes it currently holds.
 
-    `user` is present for an OAuth token and absent for an API key, which
-    has an organization but no person behind it. `credential.kind` says
-    which you are holding, so a client can branch without guessing from a
-    missing field.
+    `user` is the person the token acts for, and `credential.kind` reads
+    `oauth`. An API key holds no account-management scope, so this
+    endpoint answers a key with `403` rather than an identity.
 
     Narrower than what the console shows its own user on purpose: an
     integration needs a name to display and an organization to address, not
@@ -175,10 +172,9 @@ async def asyncio(
      The identity behind this credential: what it is, the organization it is
     scoped to, and the scopes it currently holds.
 
-    `user` is present for an OAuth token and absent for an API key, which
-    has an organization but no person behind it. `credential.kind` says
-    which you are holding, so a client can branch without guessing from a
-    missing field.
+    `user` is the person the token acts for, and `credential.kind` reads
+    `oauth`. An API key holds no account-management scope, so this
+    endpoint answers a key with `403` rather than an identity.
 
     Narrower than what the console shows its own user on purpose: an
     integration needs a name to display and an organization to address, not
