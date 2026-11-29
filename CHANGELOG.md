@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.0.0 - 2026-11-29
+
+### Breaking changes
+
+- A capped answer raises quota_exceeded with the answer as its result ([`fdc44ee`](https://github.com/internetdata/sdk-python/commit/fdc44eeec4cea980b69db033ee9cad874c94eb1a))
+- Read a member an answer leaves out as None, and drop trial_expired ([`2963942`](https://github.com/internetdata/sdk-python/commit/296394285b9a8ed27f93109cce5965b2f3fbfd86))
+
+### Fixes
+
+- Spec 2026.11.29: cap_reached on every answer to a key, trial_expired is gone ([`832a3ae`](https://github.com/internetdata/sdk-python/commit/832a3ae3142cdbd7f4d435f5c15381d9efcb6c59))
+
 ## 2.24.0 - 2026-11-29
 
 ### Fixes
