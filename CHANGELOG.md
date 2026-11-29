@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 2.24.0 - 2026-11-29
+
+### Fixes
+
+- Read a lookup answer without company and abuse ([`9c0b596`](https://github.com/internetdata/sdk-python/commit/9c0b596bc1555a7f26fb16877a7cef85db7b85df))
+- README: what a lookup without a key answers ([`ec9528b`](https://github.com/internetdata/sdk-python/commit/ec9528bc44cdf6d2a93a5f7b671f3c0343cab4db))
+
 ## 2.23.0 - 2026-11-28
 
 ### Features
