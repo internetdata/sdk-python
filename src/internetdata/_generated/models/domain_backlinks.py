@@ -11,8 +11,8 @@ T = TypeVar("T", bound="DomainBacklinks")
 
 @_attrs_define
 class DomainBacklinks:
-    """The registered domains whose home page links to this one, how many and the 10 most popular. On a paid plan or the
-    trial.
+    """The registered domains whose home page links to this one, how many and the 10 most popular. On a paid plan or a free
+    key's full answers.
 
         Attributes:
             total (int): How many registered domains have a home page that links to this domain.

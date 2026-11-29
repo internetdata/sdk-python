@@ -20,7 +20,9 @@ class ProxyDetail:
         first_seen (str | Unset): The first day of the window the address was seen as an exit.
         last_seen (str | Unset): The last day it was.
         hits (int | Unset): How many times it was seen in the window.
-        hits_days_pct (int | Unset): On what share of the window's days, in percent.
+        hits_days_pct (int | Unset): The highest share of the window's days, in percent, on which any one proxy pool saw
+            it: an address several pools share reads its busiest pool's share, not the days they
+            saw it on together.
         providers_num (int | Unset): How many pools it was seen in.
     """
 

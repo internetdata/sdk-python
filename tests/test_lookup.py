@@ -24,6 +24,7 @@ from helpers import (
     API,
     API_KEY,
     HELD_FLAGS,
+    HELD_OBJECTS,
     LIST_PATH,
     TESTDATA,
     ClientFactory,
@@ -53,7 +54,7 @@ from internetdata._generated.models.entitlement_plan_tier import (
     EntitlementPlanTier as WireEntitlementPlanTier,
 )
 from internetdata.bogon import bogon_result
-from internetdata.models import Asn, _wire_required, to_result
+from internetdata.models import AbuseContact, Asn, Company, _wire_required, to_result
 
 # Enough addresses for seven chunks of the batch endpoint's 1000, so a concurrency bound
 # has something to bound: one request per chunk, and only the chunks overlap.
@@ -425,7 +426,7 @@ def test_my_ip_reads_the_calling_address(make_client: ClientFactory) -> None:
     result = client.my_ip()
 
     assert result.ip == "146.70.116.130"
-    assert result.is_vpn is None, "not in Unlimited"
+    assert result.is_vpn is None, "not in the free plan's answer"
 
 
 def test_my_ip_is_not_cached(make_client: ClientFactory) -> None:
@@ -630,7 +631,7 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
     "asn.asn a bool": ("lookup", answer("8.8.8.8", asn={**answer("x")["asn"], "asn": True})),
     "abuse.validated a string": (
         "lookup",
-        answer("8.8.8.8", abuse={**answer("x")["abuse"], "validated": "yes"}),
+        answer("8.8.8.8", abuse={**PAID["abuse"], "validated": "yes"}),
     ),
     "hosted_domains.total a string": ("lookup", answer("8.8.8.8", hosted_domains={"total": "4"})),
     "my_ip's ip null": ("my_ip", answer("8.8.8.8", ip=None)),
@@ -727,7 +728,7 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
-# The eight flags Unlimited's answer leaves out, as a paid one's carries them: a present one of
+# The eight flags the free plan's answer leaves out, as a paid one's carries them: a present one of
 # the wrong type is still the server's failure, whatever it is, a null included.
 MALFORMED.update(
     {
@@ -738,7 +739,7 @@ MALFORMED.update(
 )
 
 
-# The AS's `type` is the ninth held member, a `str` that Unlimited's answer leaves out: one
+# The AS's `type` is the ninth held member, a `str` that the free plan's answer leaves out: one
 # present of another type is the server's failure too, a null included.
 MALFORMED.update(
     {
@@ -747,6 +748,37 @@ MALFORMED.update(
             answer("8.8.8.8", asn={**answer("x")["asn"], "type": value}),
         )
         for kind, value in (("null", None), ("a number", 1), ("a bool", False), ("a list", []))
+    }
+)
+
+
+# `company` and `abuse` are held too, objects the free plan's answer leaves out: one present is
+# still read whole, so a null, another type and an object without a member of its own that the
+# spec requires are the server's failure.
+MALFORMED.update(
+    {
+        f"{name} {kind}": ("lookup", answer("8.8.8.8", **{name: value}))
+        for name in HELD_OBJECTS
+        for kind, value in (("null", None), ("a string", "x"), ("a list", []), ("a number", 1))
+    }
+)
+MALFORMED.update(
+    {
+        f"{name} without its {member}": (
+            "lookup",
+            answer("8.8.8.8", **{name: {k: v for k, v in PAID[name].items() if k != member}}),
+        )
+        for name, member in (("company", "name"), ("company", "domain"), ("abuse", "email"))
+    }
+)
+MALFORMED.update(
+    {
+        f"{name}.{member} {kind}": (
+            "lookup",
+            answer("8.8.8.8", **{name: {**PAID[name], member: v}}),
+        )
+        for name, member in (("company", "name"), ("company", "domain"), ("abuse", "email"))
+        for kind, v in (("null", None), ("a number", 1))
     }
 )
 
@@ -781,7 +813,7 @@ def test_an_answer_without_a_held_flag_reads_it_false_in_a_lookup_and_a_batch(
     make_client: ClientFactory, flag: str
 ) -> None:
     body = answer("8.8.8.8")
-    assert flag not in body, "Unlimited's answer leaves the eight out"
+    assert flag not in body, "the free plan's answer leaves the eight out"
     stub = Lookups({"8.8.8.8": {"body": body}})
     client = make_client(transport=stub.transport, cache=False)
 
@@ -813,7 +845,7 @@ def test_an_answer_without_the_asns_type_reads_it_empty_in_a_lookup_and_a_batch(
     make_client: ClientFactory,
 ) -> None:
     body = answer("8.8.8.8")
-    assert "type" not in body["asn"], "Unlimited's asn carries no type"
+    assert "type" not in body["asn"], "the free plan's asn carries no type"
     stub = Lookups({"8.8.8.8": {"body": body}})
     client = make_client(transport=stub.transport, cache=False)
 
@@ -839,6 +871,57 @@ def test_an_asn_type_an_answer_carries_reads_as_served(served: str) -> None:
 def test_an_asn_type_that_is_no_string_is_refused_in_a_batch_entry_too(value: Any) -> None:
     with pytest.raises(ValueError):
         to_result(answer("8.8.8.8", asn={**answer("x")["asn"], "type": value}))
+
+
+def test_an_answer_without_company_and_abuse_reads_each_empty_in_a_lookup_and_a_batch(
+    make_client: ClientFactory,
+) -> None:
+    body = answer("8.8.8.8")
+    assert not {"company", "abuse"} & body.keys(), "the free plan's answer carries neither"
+    stub = Lookups({"8.8.8.8": {"body": body}})
+    client = make_client(transport=stub.transport, cache=False)
+
+    found = [client.lookup("8.8.8.8"), client.lookup_batch(["8.8.8.8"])["8.8.8.8"]]
+
+    for result in found:
+        assert isinstance(result, Result)
+        assert result.company == Company(name="", domain="")
+        assert result.abuse == AbuseContact(email="")
+        assert result.company.type is None and result.abuse.phone is None
+        assert not {"company", "abuse"} & result.raw.keys()
+        assert result.hostname == body["hostname"], "the rest of the answer reads as served"
+
+
+@pytest.mark.parametrize("name", HELD_OBJECTS)
+def test_a_company_and_an_abuse_an_answer_carries_read_as_served(name: str) -> None:
+    result = to_result(answer("8.8.8.8", **{name: PAID[name]}))
+    assert result.raw[name] == PAID[name]
+    for member, value in PAID[name].items():
+        assert getattr(getattr(result, name), member) == value
+
+
+@pytest.mark.parametrize("name", HELD_OBJECTS)
+def test_a_company_and_an_abuse_served_empty_are_refused_for_the_members_they_must_carry(
+    name: str,
+) -> None:
+    """Present, an object is read whole: `{}` lacks `name` and `domain`, `email`."""
+    with pytest.raises(KeyError):
+        to_result(answer("8.8.8.8", **{name: {}}))
+
+
+def test_company_and_abuse_keep_the_type_and_the_constructor_they_had() -> None:
+    """A minor never moves a member of a public type: the object itself, with no default, so a
+    `Result` built by hand still names both, and never `None`."""
+    hints = typing.get_type_hints(Result)
+    members = {f.name: f for f in dataclasses.fields(Result)}
+    assert hints["company"] is Company
+    assert hints["abuse"] is AbuseContact
+    for name in HELD_OBJECTS:
+        assert members[name].default is dataclasses.MISSING, name
+        assert not _wire_required(members[name]), name
+    bogon = bogon_result("10.0.0.1")
+    assert bogon.company == Company(name="", domain="", type="", country="")
+    assert bogon.abuse.email == ""
 
 
 def test_the_asns_type_keeps_the_type_and_the_constructor_it_had() -> None:

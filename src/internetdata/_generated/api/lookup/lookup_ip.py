@@ -93,11 +93,10 @@ def sync_detailed(
     """IP lookup
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
-    decided by the presented key; with no key, on Unlimited, the free plan, the answer carries the
-    fields in
-    the address table's unlimited column. The path also takes `AS15169` or a domain, as
-    internetdata.io's
-    pages do, and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
+    decided by the presented key; with no key, on the free plan, the answer carries the fields in the
+    address table's free column. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
+    and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:
         ip (str):
@@ -132,11 +131,10 @@ def sync(
     """IP lookup
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
-    decided by the presented key; with no key, on Unlimited, the free plan, the answer carries the
-    fields in
-    the address table's unlimited column. The path also takes `AS15169` or a domain, as
-    internetdata.io's
-    pages do, and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
+    decided by the presented key; with no key, on the free plan, the answer carries the fields in the
+    address table's free column. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
+    and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:
         ip (str):
@@ -166,11 +164,10 @@ async def asyncio_detailed(
     """IP lookup
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
-    decided by the presented key; with no key, on Unlimited, the free plan, the answer carries the
-    fields in
-    the address table's unlimited column. The path also takes `AS15169` or a domain, as
-    internetdata.io's
-    pages do, and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
+    decided by the presented key; with no key, on the free plan, the answer carries the fields in the
+    address table's free column. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
+    and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:
         ip (str):
@@ -203,11 +200,10 @@ async def asyncio(
     """IP lookup
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
-    decided by the presented key; with no key, on Unlimited, the free plan, the answer carries the
-    fields in
-    the address table's unlimited column. The path also takes `AS15169` or a domain, as
-    internetdata.io's
-    pages do, and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
+    decided by the presented key; with no key, on the free plan, the answer carries the fields in the
+    address table's free column. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
+    and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:
         ip (str):

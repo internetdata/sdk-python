@@ -141,7 +141,7 @@ def test_the_key_reaches_the_wire_and_the_answer_keeps_its_shape() -> None:
         assert fact.carried_key, f"the request to {fact.path} carried no key"
     assert_read_as_served(result, result.raw, "answer")
     assert_read_as_served(domain, domain.raw, "domain answer")
-    # A free-plan key's answer is Unlimited's once its trial is spent, and marks it.
+    # A free key's answer is the basics once its full answers for the day are used, and marks it.
     dropped = set(keyless.raw) - set(result.raw) - {"trial_expired"}
     assert not dropped, f"the key's answer drops {sorted(dropped)}, which a keyless one serves"
     print(f"==> staging: {PROBE} keyed, {len(result.raw)} members")
@@ -199,8 +199,9 @@ HELD_FLAGS = (
 
 def assert_read_as_served(value: Any, served: Any, where: str) -> None:
     """Every member `served` carries reached `value` as served, and every member it did not
-    carry reads as None, a held flag as False and the AS's `type` as "". A member the API serves and this release does
-    not model is the API moving ahead of it, and is left alone."""
+    carry reads as None, a held flag as False, the AS's `type` as "" and `company` and `abuse`
+    as an empty object. A member the API serves and this release does not model is the API
+    moving ahead of it, and is left alone."""
     for member in dataclasses.fields(value):
         if member.name == "raw":
             continue
@@ -211,6 +212,11 @@ def assert_read_as_served(value: Any, served: Any, where: str) -> None:
                 assert held is False, f"{name} is not served, so it must read as False"
             elif name == "answer.asn.type":
                 assert held == "", f"{name} is not served, so it must read as empty"
+            elif name in ("answer.company", "answer.abuse"):
+                assert held is not None, f"{name} is not served, so it must read as an empty object"
+                assert not any(getattr(held, f.name) for f in dataclasses.fields(held)), (
+                    f"{name} is not served, so every member must read empty"
+                )
             else:
                 assert held is None, f"{name} is not served, so it must read as None, not {held!r}"
             continue

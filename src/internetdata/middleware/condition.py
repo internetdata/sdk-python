@@ -61,8 +61,9 @@ def missing_members(condition: Conditions, result: Any) -> list[str]:
 
     A bogon's answer reports nothing missing: it is synthesized in the widest shape, so
     every member is present but a user agent's verdict, which this client leaves out for a
-    bogon and which no plan gap explains. A member the type holds as False or "" (a flag,
-    ``asn.type``) is missing when the served answer lacked it.
+    bogon and which no plan gap explains. A member the type holds as False, "" or an empty
+    object (a flag, ``asn.type``, ``company``, ``abuse``) is missing when the served answer
+    lacked it, and a term inside the object reports the object's name (``company``).
     """
     if getattr(result, "is_bogon", False) is True:
         return []

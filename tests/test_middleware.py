@@ -35,9 +35,9 @@ from internetdata.middleware import (
 from internetdata.models import Result, to_result
 
 MIDDLEWARE = TESTDATA["middleware"]
-# Served answers from the lookup corpus: Unlimited's, and a paid plan's.
+# Served answers from the lookup corpus: the free plan's, and a paid plan's.
 ANSWERS: dict[str, dict[str, Any]] = {case["name"]: case["body"] for case in TESTDATA["lookup"]}
-UNLIMITED = ANSWERS["unlimited-answer"]
+FREE = ANSWERS["free-answer"]
 PAID = ANSWERS["paid-full-shape"]
 PUBLIC_IP = PAID["ip"]
 
@@ -91,37 +91,35 @@ def _serving(body: dict[str, Any], *, status: int = 200) -> InternetData:
 
 
 def test_enriches_without_blocking_when_no_condition_is_configured() -> None:
-    core = _core(client=_serving(UNLIMITED))
+    core = _core(client=_serving(FREE))
     lookup = core.evaluate(Req())
     assert lookup is not None
     assert lookup.blocked is False
     assert lookup.result is not None
     assert lookup.result.location.country == "AT"
     assert lookup.result.asn.asn == 9009
-    assert lookup.result.is_vpn is None, "Unlimited leaves is_vpn out, and absent is not false"
+    assert lookup.result.is_vpn is None, "The free plan leaves is_vpn out, and absent is not false"
     assert lookup.ip == PUBLIC_IP
 
 
 def test_a_country_condition_blocks_without_a_key_and_another_country_passes() -> None:
-    blocking = _core(
-        client=_serving(UNLIMITED), block_condition={"location": {"country": ["DE", "AT"]}}
-    )
+    blocking = _core(client=_serving(FREE), block_condition={"location": {"country": ["DE", "AT"]}})
     lookup = blocking.evaluate(Req())
     assert lookup is not None and lookup.blocked is True
 
-    passing = _core(client=_serving(UNLIMITED), block_condition={"location": {"country": "DE"}})
+    passing = _core(client=_serving(FREE), block_condition={"location": {"country": "DE"}})
     lookup = passing.evaluate(Req())
     assert lookup is not None and lookup.blocked is False
 
 
 def test_a_network_type_condition_blocks_on_a_paid_answer_alone() -> None:
-    """The AS's `type` is a paid answer's: Unlimited's carries none, so the same condition
+    """The AS's `type` is a paid answer's: the free plan's carries none, so the same condition
     never matches there, and the warning (below) names it."""
     condition = {"asn": {"type": "hosting"}}
     lookup = _core(client=_serving(PAID), block_condition=condition).evaluate(Req())
     assert lookup is not None and lookup.blocked is True
 
-    lookup = _core(client=_serving(UNLIMITED), block_condition=condition).evaluate(Req())
+    lookup = _core(client=_serving(FREE), block_condition=condition).evaluate(Req())
     assert lookup is not None and lookup.blocked is False
 
     servers = _core(client=_serving(PAID), block_condition=[{"is_hosting": True}, {"is_cdn": True}])
@@ -131,7 +129,7 @@ def test_a_network_type_condition_blocks_on_a_paid_answer_alone() -> None:
 
 def test_a_bot_condition_blocks_a_bot_and_passes_an_address_that_is_none() -> None:
     """`is_bot` and `bot` are a paid answer's, so either can be a condition: a verified
-    crawler blocks, an Unlimited answer, which carries neither, passes."""
+    crawler blocks, a free answer, which carries neither, passes."""
     bot = ANSWERS["paid-bot"]
     blocking = _core(client=_serving(bot), block_condition={"is_bot": True})
     lookup = blocking.evaluate(Req(ip=bot["ip"]))
@@ -145,13 +143,13 @@ def test_a_bot_condition_blocks_a_bot_and_passes_an_address_that_is_none() -> No
     lookup = by_operator.evaluate(Req(ip=bot["ip"]))
     assert lookup is not None and lookup.blocked is True
 
-    passing = _core(client=_serving(UNLIMITED), block_condition={"is_bot": True})
+    passing = _core(client=_serving(FREE), block_condition={"is_bot": True})
     lookup = passing.evaluate(Req())
     assert lookup is not None and lookup.blocked is False
 
 
 def test_skip_claims_the_request() -> None:
-    core = _core(client=_serving(UNLIMITED), skip=lambda _: True)
+    core = _core(client=_serving(FREE), skip=lambda _: True)
     assert core.evaluate(Req()) is None
 
 
@@ -186,7 +184,7 @@ def test_a_private_client_address_warns_once_and_never_reaches_the_network() -> 
 
 
 def test_a_missing_member_warns_once_or_raises_on_request() -> None:
-    free = _serving(UNLIMITED)
+    free = _serving(FREE)
     warnings: list[str] = []
     warned = _core(client=free, block_condition={"is_hosting": True}, on_warn=warnings.append)
     assert warned.evaluate(Req()) is not None
@@ -214,7 +212,7 @@ def test_a_missing_member_warns_once_or_raises_on_request() -> None:
 def test_a_flag_held_false_that_the_served_answer_lacks_is_a_plan_gap(flag: str) -> None:
     """The type reads the flag False either way, so the report reads what the answer carried."""
     warnings: list[str] = []
-    core = _core(client=_serving(UNLIMITED), block_condition={flag: True}, on_warn=warnings.append)
+    core = _core(client=_serving(FREE), block_condition={flag: True}, on_warn=warnings.append)
     lookup = core.evaluate(Req())
     assert lookup is not None and lookup.blocked is False
     assert lookup.result is not None and getattr(lookup.result, flag) is False
@@ -231,14 +229,14 @@ def test_a_bogon_and_a_result_built_by_hand_carry_every_held_flag() -> None:
     condition = {flag: True for flag in HELD_FLAGS}
     assert missing_members(condition, InternetData().lookup("10.0.0.1")) == []
     assert missing_members(condition, dataclasses.replace(to_result(PAID), raw={})) == []
-    assert missing_members(condition, to_result(UNLIMITED)) == list(HELD_FLAGS)
+    assert missing_members(condition, to_result(FREE)) == list(HELD_FLAGS)
 
 
 def test_an_asn_type_the_served_answer_lacks_is_a_plan_gap_by_its_path() -> None:
     """The type reads "" either way, so the report reads the wire object inside `raw`."""
     warnings: list[str] = []
     condition = {"asn": {"type": "hosting"}}
-    core = _core(client=_serving(UNLIMITED), block_condition=condition, on_warn=warnings.append)
+    core = _core(client=_serving(FREE), block_condition=condition, on_warn=warnings.append)
     lookup = core.evaluate(Req())
     assert lookup is not None and lookup.blocked is False
     assert lookup.result is not None and lookup.result.asn is not None
@@ -257,13 +255,13 @@ def test_an_asn_type_is_carried_by_a_bogon_and_a_result_built_by_hand() -> None:
     assert missing_members(condition, InternetData().lookup("10.0.0.1")) == []
     assert missing_members(condition, dataclasses.replace(to_result(PAID), raw={})) == []
     assert missing_members(condition, to_result(PAID)) == []
-    assert missing_members(condition, to_result(UNLIMITED)) == ["asn.type"]
+    assert missing_members(condition, to_result(FREE)) == ["asn.type"]
 
 
 def test_an_asn_type_the_answer_lacks_is_a_plan_gap_in_the_async_core_and_a_guard() -> None:
     async def evaluate() -> tuple[Lookup | None, list[str]]:
         warnings: list[str] = []
-        stub = Lookups({PUBLIC_IP: {"body": UNLIMITED}})
+        stub = Lookups({PUBLIC_IP: {"body": FREE}})
         async with AsyncInternetData(cache=False, retries=0, transport=stub.transport) as client:
             core: AsyncCore[Req] = AsyncCore(
                 Options(
@@ -290,7 +288,7 @@ def test_an_asn_type_the_answer_lacks_is_a_plan_gap_in_the_async_core_and_a_guar
 def test_a_flag_the_served_answer_lacks_is_a_plan_gap_in_the_async_core_too(flag: str) -> None:
     async def evaluate() -> tuple[Lookup | None, list[str]]:
         warnings: list[str] = []
-        stub = Lookups({PUBLIC_IP: {"body": UNLIMITED}})
+        stub = Lookups({PUBLIC_IP: {"body": FREE}})
         async with AsyncInternetData(cache=False, retries=0, transport=stub.transport) as client:
             core: AsyncCore[Req] = AsyncCore(
                 Options(client=client, block_condition={flag: True}, on_warn=warnings.append),
@@ -303,10 +301,62 @@ def test_a_flag_the_served_answer_lacks_is_a_plan_gap_in_the_async_core_too(flag
     assert [message.split(",")[0] for message in warnings] == [f"block_condition names {flag}"]
 
 
+HELD_OBJECT_CONDITIONS = [
+    ("company", {"company": {"name": "M247 LTD Vienna Infrastructure"}}),
+    ("company", {"company": {"type": "hosting"}}),
+    ("abuse", {"abuse": {"email": "abuse@m247.ro"}}),
+    ("abuse", {"abuse": {"validated": True}}),
+]
+
+
+@pytest.mark.parametrize(("name", "condition"), HELD_OBJECT_CONDITIONS)
+def test_a_company_or_abuse_the_served_answer_lacks_is_reported_by_the_objects_name(
+    name: str, condition: dict[str, Any]
+) -> None:
+    """The type reads an empty object either way, so the report reads the wire: the object's
+    own name is missing, once, and the term never matches nor throws."""
+    assert name not in FREE, "the free plan's answer carries neither"
+    warnings: list[str] = []
+    core = _core(client=_serving(FREE), block_condition=condition, on_warn=warnings.append)
+    lookup = core.evaluate(Req())
+    assert lookup is not None and lookup.blocked is False and lookup.error is None
+    assert lookup.result is not None and name not in lookup.result.raw
+    assert [message.split(",")[0] for message in warnings] == [f"block_condition names {name}"]
+    assert missing_members(condition, lookup.result) == [name]
+    assert matches(condition, lookup.result) is False
+
+
+@pytest.mark.parametrize(("name", "condition"), HELD_OBJECT_CONDITIONS)
+def test_a_company_or_abuse_a_paid_answer_carries_is_no_plan_gap(
+    name: str, condition: dict[str, Any]
+) -> None:
+    warnings: list[str] = []
+    core = _core(client=_serving(PAID), block_condition=condition, on_warn=warnings.append)
+    lookup = core.evaluate(Req())
+    assert lookup is not None and lookup.error is None
+    assert warnings == []
+    assert missing_members(condition, to_result(PAID)) == []
+
+
+def test_a_bogon_and_a_result_built_by_hand_carry_company_and_abuse() -> None:
+    condition = {"company": {"type": "hosting"}, "abuse": {"phone": "1"}}
+    assert missing_members(condition, InternetData().lookup("10.0.0.1")) == []
+    assert missing_members(condition, dataclasses.replace(to_result(PAID), raw={})) == []
+    assert missing_members(condition, to_result(FREE)) == ["company", "abuse"]
+
+
+def test_a_company_the_answer_lacks_is_a_plan_gap_in_a_guard_too() -> None:
+    guarded: list[str] = []
+    guard = Guard({"company": {"type": "hosting"}}, on_warn=guarded.append)
+    found = Lookup(blocked=False, ip=PUBLIC_IP, result=to_result(FREE))
+    assert guard.blocks(found) is False
+    assert [message.split(",")[0] for message in guarded] == ["block condition names company"]
+
+
 def test_a_paid_member_inside_a_shared_object_is_reported_by_its_path() -> None:
     warnings: list[str] = []
     core = _core(
-        client=_serving(UNLIMITED),
+        client=_serving(FREE),
         block_condition={"location": {"city": "Vienna"}},
         on_warn=warnings.append,
     )
@@ -343,7 +393,7 @@ def test_an_unresolvable_address_warns_and_does_not_block() -> None:
 
 
 def test_an_injected_client_is_used_rather_than_a_second_one_built() -> None:
-    shared = InternetData(transport=Lookups({PUBLIC_IP: {"body": UNLIMITED}}).transport)
+    shared = InternetData(transport=Lookups({PUBLIC_IP: {"body": FREE}}).transport)
     core = _core(client=shared)
     assert core.evaluate(Req()) is not None
     # The second call must come from the shared cache, which is only observable
@@ -361,7 +411,7 @@ class _KeyServer:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 recorded.append(self.headers.get("Authorization"))
-                body = json.dumps(UNLIMITED).encode()
+                body = json.dumps(FREE).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -487,7 +537,7 @@ def test_a_guard_passes_a_failed_lookup_unless_it_fails_closed() -> None:
 
 
 def test_a_guard_warns_once_by_its_name_or_raises() -> None:
-    found = Lookup(blocked=False, ip=PUBLIC_IP, result=to_result(UNLIMITED))
+    found = Lookup(blocked=False, ip=PUBLIC_IP, result=to_result(FREE))
     warnings: list[str] = []
     guard = Guard({"is_hosting": True}, on_warn=warnings.append, name="block_if on checkout")
     assert guard.blocks(found) is False
@@ -506,7 +556,7 @@ def test_a_guard_warns_once_by_its_name_or_raises() -> None:
 
 
 def test_a_guard_warns_through_the_logger_by_default(caplog: pytest.LogCaptureFixture) -> None:
-    found = Lookup(blocked=False, ip=PUBLIC_IP, result=to_result(UNLIMITED))
+    found = Lookup(blocked=False, ip=PUBLIC_IP, result=to_result(FREE))
     with caplog.at_level("WARNING", logger="internetdata"):
         Guard({"is_hosting": True}).blocks(found)
     assert ["block condition names is_hosting" in r.message for r in caplog.records] == [True]

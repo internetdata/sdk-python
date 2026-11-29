@@ -47,30 +47,32 @@ class LookupResponse:
         relay (ClassDetail):
         location (Location): Where the address is.
         asn (Asn): The network announcing the address, from IP ASN.
-        company (Company): Who uses the address, from IP Company.
         hostname (str): The name the address's reverse DNS (PTR) record points to in IP RDNS, empty when it has none.
-        abuse (AbuseContact): Where to report abuse, from IP Abuse Contact.
-        is_vpn (bool | Unset): In VPN IP: a VPN service's server. On a paid plan or the trial.
+        is_vpn (bool | Unset): In VPN IP: a VPN service's server. On a paid plan or a free key's full answers.
         is_resproxy (bool | Unset): In Residential Proxy IP's 90-day window: a residential proxy exit. On a paid plan or
-            the trial.
-        is_dcproxy (bool | Unset): In Datacenter Proxy IP's 90-day window. On a paid plan or the trial.
-        is_mobproxy (bool | Unset): In Mobile Proxy IP's 90-day window. On a paid plan or the trial.
+            a free key's full answers.
+        is_dcproxy (bool | Unset): In Datacenter Proxy IP's 90-day window. On a paid plan or a free key's full answers.
+        is_mobproxy (bool | Unset): In Mobile Proxy IP's 90-day window. On a paid plan or a free key's full answers.
         is_pubproxy (bool | Unset): In Public Proxy IP: a public proxy listens here, or its traffic left from here. On a
-            paid plan or the trial.
-        is_hosting (bool | Unset): In Hosting IP: a hosting or cloud network. On a paid plan or the trial.
-        is_cdn (bool | Unset): In CDN IP: a content delivery network. On a paid plan or the trial.
+            paid plan or a free key's full answers.
+        is_hosting (bool | Unset): In Hosting IP: a hosting or cloud network. On a paid plan or a free key's full
+            answers.
+        is_cdn (bool | Unset): In CDN IP: a content delivery network. On a paid plan or a free key's full answers.
         is_bot (bool | Unset): In Bot IP: an automated client's address, such as a search engine's or an AI company's
             crawler, an uptime monitor, an internet scanner or a webhook sender. `bot` says whose, what it does and whether
-            its operator vouches for the address. On a paid plan or the trial.
-        is_carrier (bool | Unset): In Carrier IP: a mobile carrier's address space. On a paid plan or the trial.
-        is_satellite (bool | Unset): In Satellite IP: a satellite operator's address space. On a paid plan or the trial.
-        is_ssh (bool | Unset): In SSH IP: an SSH server answered here. On a paid plan or the trial.
-        is_smtp (bool | Unset): In SMTP IP: a mail server answered here. On a paid plan or the trial.
-        is_web (bool | Unset): In Web IP: a web server answered here on port 80 or 443. On a paid plan or the trial.
-        is_dns_resolver (bool | Unset): In DNS Resolver IP: an open DNS resolver answered here. On a paid plan or the
-            trial.
+            its operator vouches for the address. On a paid plan or a free key's full answers.
+        is_carrier (bool | Unset): In Carrier IP: a mobile carrier's address space. On a paid plan or a free key's full
+            answers.
+        is_satellite (bool | Unset): In Satellite IP: a satellite operator's address space. On a paid plan or a free
+            key's full answers.
+        is_ssh (bool | Unset): In SSH IP: an SSH server answered here. On a paid plan or a free key's full answers.
+        is_smtp (bool | Unset): In SMTP IP: a mail server answered here. On a paid plan or a free key's full answers.
+        is_web (bool | Unset): In Web IP: a web server answered here on port 80 or 443. On a paid plan or a free key's
+            full answers.
+        is_dns_resolver (bool | Unset): In DNS Resolver IP: an open DNS resolver answered here. On a paid plan or a free
+            key's full answers.
         is_bittorrent (bool | Unset): In BitTorrent IP: a BitTorrent client was seen here in the last 90 days. On a paid
-            plan or the trial.
+            plan or a free key's full answers.
         vpn (ClassDetail | Unset):
         resproxy (ProxyDetail | Unset):
         dcproxy (ProxyDetail | Unset):
@@ -84,18 +86,24 @@ class LookupResponse:
         ssh (SshDetail | Unset):
         smtp (SmtpDetail | Unset):
         web (list[WebDetail] | Unset): A row per port that answered, lowest first; `[]` when `is_web` is false. On a
-            paid plan or the trial.
+            paid plan or a free key's full answers.
         dns_resolver (DnsResolverDetail | Unset):
         bittorrent (BitTorrentDetail | Unset):
-        whois (Whois | Unset): IP Whois's most specific record covering the address. On a paid plan or the trial.
-        rwhois (Rwhois | Unset): IP RWHOIS's most specific network covering the address. On a paid plan or the trial.
+        company (Company | Unset): Who uses the address, from IP Company.
+        abuse (AbuseContact | Unset): Where to report abuse, from IP Abuse Contact.
+        whois (Whois | Unset): IP Whois's most specific record covering the address. On a paid plan or a free key's full
+            answers.
+        rwhois (Rwhois | Unset): IP RWHOIS's most specific network covering the address. On a paid plan or a free key's
+            full answers.
         hosted_domains (HostedDomains | Unset): From IP Hosted Domains: how many registered domains resolve to the
-            address, and the 10 most popular. Its database lists up to 1,000 an address. On a paid plan or the trial.
+            address, and the 10 most popular. Its database lists up to 1,000 an address. On a paid plan or a free key's full
+            answers.
         user_agent (UserAgentVerdict | Unset):
         trial_expired (bool | Unset): On every answer to a key on the free plan, and on no other: `false` while its
-            organization's trial of every field lasts, `true` once the answer has Unlimited's fields.
+            organization's lookups of the UTC day answer every field, `true` once those are used up and the answer has the
+            basics.
         cap_reached (bool | Unset): On every answer to a key on a paid plan, and on no other: `false` while the answer
-            has every field, `true` once its organization's overage cap is reached and the answer has Unlimited's. Lookups
+            has every field, `true` once its organization's overage cap is reached and the answer has the basics. Lookups
             answered past the cap are not billed; raising or removing the cap in Billing turns it `false` again.
     """
 
@@ -108,9 +116,7 @@ class LookupResponse:
     relay: ClassDetail
     location: Location
     asn: Asn
-    company: Company
     hostname: str
-    abuse: AbuseContact
     is_vpn: bool | Unset = UNSET
     is_resproxy: bool | Unset = UNSET
     is_dcproxy: bool | Unset = UNSET
@@ -141,6 +147,8 @@ class LookupResponse:
     web: list[WebDetail] | Unset = UNSET
     dns_resolver: DnsResolverDetail | Unset = UNSET
     bittorrent: BitTorrentDetail | Unset = UNSET
+    company: Company | Unset = UNSET
+    abuse: AbuseContact | Unset = UNSET
     whois: Whois | Unset = UNSET
     rwhois: Rwhois | Unset = UNSET
     hosted_domains: HostedDomains | Unset = UNSET
@@ -168,11 +176,7 @@ class LookupResponse:
 
         asn = self.asn.to_dict()
 
-        company = self.company.to_dict()
-
         hostname = self.hostname
-
-        abuse = self.abuse.to_dict()
 
         is_vpn = self.is_vpn
 
@@ -267,6 +271,14 @@ class LookupResponse:
         if not isinstance(self.bittorrent, Unset):
             bittorrent = self.bittorrent.to_dict()
 
+        company: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.company, Unset):
+            company = self.company.to_dict()
+
+        abuse: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.abuse, Unset):
+            abuse = self.abuse.to_dict()
+
         whois: dict[str, Any] | Unset = UNSET
         if not isinstance(self.whois, Unset):
             whois = self.whois.to_dict()
@@ -300,9 +312,7 @@ class LookupResponse:
                 "relay": relay,
                 "location": location,
                 "asn": asn,
-                "company": company,
                 "hostname": hostname,
-                "abuse": abuse,
             }
         )
         if is_vpn is not UNSET:
@@ -365,6 +375,10 @@ class LookupResponse:
             field_dict["dns_resolver"] = dns_resolver
         if bittorrent is not UNSET:
             field_dict["bittorrent"] = bittorrent
+        if company is not UNSET:
+            field_dict["company"] = company
+        if abuse is not UNSET:
+            field_dict["abuse"] = abuse
         if whois is not UNSET:
             field_dict["whois"] = whois
         if rwhois is not UNSET:
@@ -421,11 +435,7 @@ class LookupResponse:
 
         asn = Asn.from_dict(d.pop("asn"))
 
-        company = Company.from_dict(d.pop("company"))
-
         hostname = d.pop("hostname")
-
-        abuse = AbuseContact.from_dict(d.pop("abuse"))
 
         is_vpn = d.pop("is_vpn", UNSET)
 
@@ -564,6 +574,20 @@ class LookupResponse:
         else:
             bittorrent = BitTorrentDetail.from_dict(_bittorrent)
 
+        _company = d.pop("company", UNSET)
+        company: Company | Unset
+        if isinstance(_company, Unset):
+            company = UNSET
+        else:
+            company = Company.from_dict(_company)
+
+        _abuse = d.pop("abuse", UNSET)
+        abuse: AbuseContact | Unset
+        if isinstance(_abuse, Unset):
+            abuse = UNSET
+        else:
+            abuse = AbuseContact.from_dict(_abuse)
+
         _whois = d.pop("whois", UNSET)
         whois: Whois | Unset
         if isinstance(_whois, Unset):
@@ -606,9 +630,7 @@ class LookupResponse:
             relay=relay,
             location=location,
             asn=asn,
-            company=company,
             hostname=hostname,
-            abuse=abuse,
             is_vpn=is_vpn,
             is_resproxy=is_resproxy,
             is_dcproxy=is_dcproxy,
@@ -639,6 +661,8 @@ class LookupResponse:
             web=web,
             dns_resolver=dns_resolver,
             bittorrent=bittorrent,
+            company=company,
+            abuse=abuse,
             whois=whois,
             rwhois=rwhois,
             hosted_domains=hosted_domains,

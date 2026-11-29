@@ -34,25 +34,27 @@ class DomainLookupResponse:
         has_mx (bool): MX records.
         has_ns (bool): NS records.
         has_cname (bool): A CNAME record.
-        is_disposable (bool | Unset): In Disposable Domain. On a paid plan or the trial.
-        dns (DomainDns | Unset): Its records in Domain DNS, up to 100 a type. On a paid plan or the trial.
+        is_disposable (bool | Unset): In Disposable Domain. On a paid plan or a free key's full answers.
+        dns (DomainDns | Unset): Its records in Domain DNS, up to 100 a type. On a paid plan or a free key's full
+            answers.
         hosting (list[DomainHost] | Unset): The network announcing each address in `dns.a` and then `dns.aaaa`, from IP
-            ASN; `[]` where it resolves to none. On a paid plan or the trial.
+            ASN; `[]` where it resolves to none. On a paid plan or a free key's full answers.
         cohosted_domains (CohostedDomains | Unset): From IP Hosted Domains: the other registered domains on the domain's
-            first IPv4 address, how many and the 10 most popular. On a paid plan or the trial.
-        ip_ranges (DomainIpRanges | Unset): The organization's IP ranges, from Domain IP Ranges. On a paid plan or the
-            trial.
+            first IPv4 address, how many and the 10 most popular. On a paid plan or a free key's full answers.
+        ip_ranges (DomainIpRanges | Unset): The organization's IP ranges, from Domain IP Ranges. On a paid plan or a
+            free key's full answers.
         disposable (DisposableDetail | Unset):
         web (DomainWeb | Unset): What our crawl last read of the domain's own home page, every member empty where it
-            holds none. On a paid plan or the trial.
+            holds none. On a paid plan or a free key's full answers.
         redirects (DomainRedirects | Unset): The registered domains whose home page redirects to this one, how many and
-            the 10 most popular. On a paid plan or the trial.
+            the 10 most popular. On a paid plan or a free key's full answers.
         backlinks (DomainBacklinks | Unset): The registered domains whose home page links to this one, how many and the
-            10 most popular. On a paid plan or the trial.
+            10 most popular. On a paid plan or a free key's full answers.
         trial_expired (bool | Unset): On every answer to a key on the free plan, and on no other: `false` while its
-            organization's trial of every field lasts, `true` once the answer has Unlimited's fields.
+            organization's lookups of the UTC day answer every field, `true` once those are used up and the answer has the
+            basics.
         cap_reached (bool | Unset): On every answer to a key on a paid plan, and on no other: `false` while the answer
-            has every field, `true` once its organization's overage cap is reached and the answer has Unlimited's. Lookups
+            has every field, `true` once its organization's overage cap is reached and the answer has the basics. Lookups
             answered past the cap are not billed; raising or removing the cap in Billing turns it `false` again.
     """
 

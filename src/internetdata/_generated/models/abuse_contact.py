@@ -16,14 +16,15 @@ class AbuseContact:
     """Where to report abuse, from IP Abuse Contact.
 
     Attributes:
-        email (str): Where to report abuse from the address.
-        name (str | Unset): The contact. On a paid plan or the trial.
-        phone (str | Unset): Its phone number. On a paid plan or the trial.
-        address (str | Unset): Its postal address. On a paid plan or the trial.
-        country (str | Unset): ISO 3166 country code. On a paid plan or the trial.
-        network (str | Unset): The registry block it was derived from. On a paid plan or the trial.
-        validated (bool | Unset): ARIN reports the contact answered its yearly validation. On a paid plan or the trial.
-        unvalidated_since (str | Unset): Since when it has not. On a paid plan or the trial.
+        email (str): Where to report abuse from the address. On a paid plan or a free key's full answers.
+        name (str | Unset): The contact. On a paid plan or a free key's full answers.
+        phone (str | Unset): Its phone number. On a paid plan or a free key's full answers.
+        address (str | Unset): Its postal address. On a paid plan or a free key's full answers.
+        country (str | Unset): ISO 3166 country code. On a paid plan or a free key's full answers.
+        network (str | Unset): The registry block it was derived from. On a paid plan or a free key's full answers.
+        validated (bool | Unset): ARIN reports the contact answered its yearly validation. On a paid plan or a free
+            key's full answers.
+        unvalidated_since (str | Unset): Since when it has not. On a paid plan or a free key's full answers.
     """
 
     email: str

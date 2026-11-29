@@ -32,7 +32,7 @@ API = "https://api.example"
 API_KEY = "secret-key"
 
 # Held at their non-optional public type until the next major, so an answer that leaves one out
-# (Unlimited's) reads False and never None. The one list every check on them reads.
+# (the free plan's) reads False and never None. The one list every check on them reads.
 HELD_FLAGS = (
     "is_bot",
     "is_carrier",
@@ -43,6 +43,10 @@ HELD_FLAGS = (
     "is_dns_resolver",
     "is_bittorrent",
 )
+
+# The objects held the same way: an answer without one reads an empty object of its type, never
+# None, so `raw` is how a test tells it from a served one.
+HELD_OBJECTS = ("company", "abuse")
 
 LIST_PATH = "/api/v2/database/list"
 DOWNLOAD_PATH = "/api/v2/database/download"
@@ -464,21 +468,25 @@ class Meter:
 
 
 def answer(ip: str, /, **members: Any) -> dict[str, Any]:
-    """The smallest answer the API serves for `ip`: Unlimited's shape, with `members` laid
+    """The smallest answer the API serves for `ip`: the free plan's shape, with `members` laid
     over it."""
-    unlimited = TESTDATA["lookup"][0]["body"]
-    return {**unlimited, "ip": ip, **members}
+    free = TESTDATA["lookup"][0]["body"]
+    return {**free, "ip": ip, **members}
 
 
 def as_wire(value: Any, served: Any = None) -> Any:
     """A lookup answer, or any part of it, back in the shape the API serves it: every member
     this library read as None left out, so is a held member the served answer lacks (the
-    flags, the AS's `type`), and a tuple as a list. `raw` is not part of it. `served` is the
+    flags, the AS's `type`, `company`, `abuse`), and a tuple as a list. `raw` is not part of it. `served` is the
     wire object the part was read from, which only the answer itself carries in `raw`."""
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         served = getattr(value, "raw", None) or served
         held = (
-            HELD_FLAGS if isinstance(value, Result) else ("type",) if isinstance(value, Asn) else ()
+            (*HELD_FLAGS, *HELD_OBJECTS)
+            if isinstance(value, Result)
+            else ("type",)
+            if isinstance(value, Asn)
+            else ()
         )
         return {
             member.name: as_wire(

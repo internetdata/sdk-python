@@ -16,6 +16,7 @@ from helpers import (
     API_KEY,
     CHECKSUM_PATH,
     HELD_FLAGS,
+    HELD_OBJECTS,
     LIST_PATH,
     METADATA_PATH,
     TESTDATA,
@@ -33,6 +34,8 @@ from internetdata import (
     DEFAULT_BASE_URL,
     LICENSE_TYPES,
     STANDINGS,
+    AbuseContact,
+    Company,
     InternetDataError,
     Result,
     is_bogon,
@@ -53,9 +56,12 @@ CATALOG = [
 
 
 # A lookup refusal carries its message in `error` and a database refusal in `rc`; each is
-# read whichever call it answers, so every case runs against both.
+# read whichever call it answers, so every case runs against all of them: the address, AS and
+# domain lookups answer the same refusals, a source address's spent keyless allowance included.
 ERROR_CALLS: dict[str, tuple[str, Callable[[ClientAdapter], Any]]] = {
     "lookup": ("/1.1.1.1", lambda client: client.lookup("1.1.1.1")),
+    "lookup_asn": ("/asn/15169", lambda client: client.lookup_asn("15169")),
+    "lookup_domain": ("/domain/example.com", lambda client: client.lookup_domain("example.com")),
     "database": (LIST_PATH, lambda client: client.database.list()),
 }
 
@@ -91,11 +97,12 @@ def test_every_error_shape_maps_to_the_same_kind_in_every_language(
 # is the CALLER's, and classifying by an enumerated list lets the rest (the corpus's 422)
 # fall through to a retryable server_error. Asserted with retries ON and by counting
 # requests: with retries off, one request is guaranteed and a wrong classifier passes.
-@pytest.mark.parametrize("call", ["lookup", "database"])
+@pytest.mark.parametrize("call", ERROR_CALLS)
 def test_no_client_error_is_ever_retried(make_client: ClientFactory, call: str) -> None:
     cases = [case for case in TESTDATA["errors"] if not case["expect"]["retryable"]]
     assert any(case["name"] == "unlisted-4xx-is-not-retryable" for case in cases)
-    path = "/1.1.1.1" if call == "lookup" else METADATA_PATH
+    assert any(case["name"] == "keyless-lookups-spent-is-not-retryable" for case in cases)
+    path = METADATA_PATH if call == "database" else ERROR_CALLS[call][0]
 
     for case in cases:
         stub = Stub(
@@ -104,10 +111,10 @@ def test_no_client_error_is_ever_retried(make_client: ClientFactory, call: str) 
         client = make_client(transport=stub.transport, retries=3)
 
         with pytest.raises(InternetDataError) as caught:
-            if call == "lookup":
-                client.lookup("1.1.1.1")
-            else:
+            if call == "database":
                 client.database.metadata("nope_v1")
+            else:
+                ERROR_CALLS[call][1](client)
 
         # The count first: a retried case also ends on an error, just a later one.
         assert len(stub.requests) == 1, f"{case['name']}: issued {len(stub.requests)} requests"
@@ -194,6 +201,9 @@ def test_a_bogon_is_answered_locally_in_the_full_paid_shape(make_client: ClientF
     assert stub.calls == [], "a bogon must not reach the network"
 
 
+# What an answer without a held object reads as: each member it must carry empty, no None.
+EMPTY_OBJECTS = {"company": Company(name="", domain=""), "abuse": AbuseContact(email="")}
+
 LOOKUP_CALLS: dict[str, tuple[Callable[[Any], str], str]] = {
     "lookup": (lambda target: f"/{target}", "lookup"),
     "lookupAsn": (lambda target: f"/asn/{target}", "lookup_asn"),
@@ -227,6 +237,10 @@ def test_a_lookup_preserves_absent_versus_false_across_every_plan_shape(
     for key in expect["absent"]:
         if key in HELD_FLAGS:
             assert getattr(result, key) is False, f"{key} is held as a bool, so absent reads false"
+            assert key not in result.raw, f"{key} must not be on the wire answer"
+        elif key in HELD_OBJECTS:
+            held = getattr(result, key)
+            assert held == EMPTY_OBJECTS[key], f"{key} is held as an object, so absent reads empty"
             assert key not in result.raw, f"{key} must not be on the wire answer"
         else:
             assert getattr(result, key) is None, f"{key} must be ABSENT, not false"

@@ -11,7 +11,10 @@ T = TypeVar("T", bound="AsnLookupResponseWhois")
 
 @_attrs_define
 class AsnLookupResponseWhois:
-    """Its ASN Whois record, every column, empty where the registry states nothing. On a paid plan or the trial."""
+    """Its ASN Whois record, every column, empty where the registry states nothing. On a paid plan or a free key's full
+    answers.
+
+    """
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 
