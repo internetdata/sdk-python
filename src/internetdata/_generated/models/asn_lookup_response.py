@@ -57,12 +57,10 @@ class AsnLookupResponse:
             answers.
         hosted_domains (AsnHostedDomains | Unset): From ASN Hosted Domains: how many registered domains the AS hosts,
             and the 10 most popular. Its database lists up to 1,000 an AS. On a paid plan or a free key's full answers.
-        trial_expired (bool | Unset): On every answer to a key on the free plan, and on no other: `false` while its
-            organization's lookups of the UTC day answer every field, `true` once those are used up and the answer has the
-            basics.
-        cap_reached (bool | Unset): On every answer to a key on a paid plan, and on no other: `false` while the answer
-            has every field, `true` once its organization's overage cap is reached and the answer has the basics. Lookups
-            answered past the cap are not billed; raising or removing the cap in Billing turns it `false` again.
+        cap_reached (bool | Unset): On every answer to a key, and on no other: `false` while the answer has every field,
+            `true` once its organization's allowance is used and the answer has the basics: a free-plan key's full answers
+            for the UTC day, or a paid key's quota or overage cap. A paid key's lookups answered past it are not billed, and
+            raising or removing the cap in Billing turns it `false` again.
     """
 
     asn: int
@@ -89,7 +87,6 @@ class AsnLookupResponse:
     num_downstreams: int | Unset = UNSET
     downstreams: list[int] | Unset = UNSET
     hosted_domains: AsnHostedDomains | Unset = UNSET
-    trial_expired: bool | Unset = UNSET
     cap_reached: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -157,8 +154,6 @@ class AsnLookupResponse:
         if not isinstance(self.hosted_domains, Unset):
             hosted_domains = self.hosted_domains.to_dict()
 
-        trial_expired = self.trial_expired
-
         cap_reached = self.cap_reached
 
         field_dict: dict[str, Any] = {}
@@ -209,8 +204,6 @@ class AsnLookupResponse:
             field_dict["downstreams"] = downstreams
         if hosted_domains is not UNSET:
             field_dict["hosted_domains"] = hosted_domains
-        if trial_expired is not UNSET:
-            field_dict["trial_expired"] = trial_expired
         if cap_reached is not UNSET:
             field_dict["cap_reached"] = cap_reached
 
@@ -288,8 +281,6 @@ class AsnLookupResponse:
         else:
             hosted_domains = AsnHostedDomains.from_dict(_hosted_domains)
 
-        trial_expired = d.pop("trial_expired", UNSET)
-
         cap_reached = d.pop("cap_reached", UNSET)
 
         asn_lookup_response = cls(
@@ -317,7 +308,6 @@ class AsnLookupResponse:
             num_downstreams=num_downstreams,
             downstreams=downstreams,
             hosted_domains=hosted_domains,
-            trial_expired=trial_expired,
             cap_reached=cap_reached,
         )
 
