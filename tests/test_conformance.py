@@ -15,8 +15,6 @@ import pytest
 from helpers import (
     API_KEY,
     CHECKSUM_PATH,
-    HELD_FLAGS,
-    HELD_OBJECTS,
     LIST_PATH,
     METADATA_PATH,
     TESTDATA,
@@ -34,8 +32,7 @@ from internetdata import (
     DEFAULT_BASE_URL,
     LICENSE_TYPES,
     STANDINGS,
-    AbuseContact,
-    Company,
+    CappedAnswerError,
     InternetDataError,
     Result,
     is_bogon,
@@ -201,14 +198,44 @@ def test_a_bogon_is_answered_locally_in_the_full_paid_shape(make_client: ClientF
     assert stub.calls == [], "a bogon must not reach the network"
 
 
-# What an answer without a held object reads as: each member it must carry empty, no None.
-EMPTY_OBJECTS = {"company": Company(name="", domain=""), "abuse": AbuseContact(email="")}
-
 LOOKUP_CALLS: dict[str, tuple[Callable[[Any], str], str]] = {
     "lookup": (lambda target: f"/{target}", "lookup"),
     "lookupAsn": (lambda target: f"/asn/{target}", "lookup_asn"),
     "lookupDomain": (lambda target: f"/domain/{target}", "lookup_domain"),
 }
+
+
+def _raised(err: InternetDataError) -> dict[str, Any]:
+    return {
+        "kind": err.kind,
+        "retryable": err.retryable,
+        "status": err.status,
+        "message": err.message,
+    }
+
+
+def _reads_as_served(result: Any, body: dict[str, Any], shape: dict[str, Any]) -> None:
+    """`result` against a corpus shape: what is present as served, the objects member by member,
+    and every member the answer leaves out absent, never false, "" or an empty object."""
+    assert result.raw == body, "raw must be the wire object"
+    for key, value in shape["present"].items():
+        assert as_wire(getattr(result, key)) == value, f"{key} should be {value!r}"
+        if isinstance(value, bool):
+            assert getattr(result, key) is value, f"{key} must be a bool"
+    for key in shape["objects"]:
+        assert as_wire(getattr(result, key)) == body[key], f"{key} must read as served"
+    for key in shape["empty"]:
+        assert as_wire(getattr(result, key)) in ({}, []), f"{key} must be present and empty"
+    for key in shape["absent"]:
+        assert getattr(result, key) is None, f"{key} must be ABSENT, not false or empty"
+        assert key not in result.raw, f"{key} must not be on the wire answer"
+        if key.startswith("is_") and isinstance(result, Result):
+            assert result.flagged(key) is False, f"{key} must coalesce to false"
+    for name, members in shape.get("absentIn", {}).items():
+        for member in members:
+            assert getattr(getattr(result, name), member) is None, f"{name}.{member} must be ABSENT"
+            assert member not in result.raw[name], f"{name}.{member} must not be on the wire"
+    assert as_wire(result) == body, "every member must read back as served"
 
 
 @pytest.mark.parametrize("case", TESTDATA["lookup"], ids=lambda case: case["name"])
@@ -218,43 +245,23 @@ def test_a_lookup_preserves_absent_versus_false_across_every_plan_shape(
     path, method = LOOKUP_CALLS[case["call"]]
     body = case["body"]
     stub = Stub({path(case["target"]): {"status": case["status"], "body": body}})
-    client = make_client(transport=stub.transport)
+    # Retries on, so a capped answer that was retried would show in the request count.
+    client = make_client(transport=stub.transport, retries=2)
     expect = case["expect"]
+    repeat = case.get("repeat", 1)
 
-    result = getattr(client, method)(case["target"])
-
-    assert result.raw == body, "raw must be the wire object"
-    for key, value in expect["present"].items():
-        assert as_wire(getattr(result, key)) == value, f"{key} should be {value!r}"
-        if isinstance(value, bool):
-            assert getattr(result, key) is value, f"{key} must be a bool"
-    for key in expect["objects"]:
-        assert as_wire(getattr(result, key), result.raw[key]) == body[key], (
-            f"{key} must read as served"
-        )
-    for key in expect["empty"]:
-        assert as_wire(getattr(result, key)) in ({}, []), f"{key} must be present and empty"
-    for key in expect["absent"]:
-        if key in HELD_FLAGS:
-            assert getattr(result, key) is False, f"{key} is held as a bool, so absent reads false"
-            assert key not in result.raw, f"{key} must not be on the wire answer"
-        elif key in HELD_OBJECTS:
-            held = getattr(result, key)
-            assert held == EMPTY_OBJECTS[key], f"{key} is held as an object, so absent reads empty"
-            assert key not in result.raw, f"{key} must not be on the wire answer"
+    for _ in range(repeat):
+        if "raises" in expect:
+            with pytest.raises(CappedAnswerError) as caught:
+                getattr(client, method)(case["target"])
+            assert _raised(caught.value) == expect["raises"]
+            _reads_as_served(caught.value.result, body, expect["result"])
         else:
-            assert getattr(result, key) is None, f"{key} must be ABSENT, not false"
-        if key.startswith("is_") and isinstance(result, Result):
-            assert result.flagged(key) is False, f"{key} must coalesce to false"
-    for name, members in expect.get("absentIn", {}).items():
-        for member in members:
-            got = getattr(getattr(result, name), member)
-            if (name, member) == ("asn", "type"):
-                assert got == "", "asn.type is held as a str, so absent reads empty"
-                assert member not in result.raw[name], f"{name}.{member} must not be on the wire"
-            else:
-                assert got is None, f"{name}.{member} must be ABSENT"
-    assert as_wire(result) == body, "every member must read back as served"
+            _reads_as_served(getattr(client, method)(case["target"]), body, expect)
+
+    assert len(stub.requests) == expect.get("httpRequests", repeat), (
+        "a capped answer is not retried"
+    )
 
 
 def test_batch_dedupes_short_circuits_bogons_and_keys_by_address(
@@ -287,6 +294,35 @@ def test_one_bad_address_does_not_lose_the_rest_of_the_batch(make_client: Client
         assert isinstance(err, InternetDataError), ip
         assert err.kind == case["expect"]["errorKinds"][ip]
     assert isinstance(out["1.1.1.1"], Result)
+
+
+@pytest.mark.parametrize(
+    "name", ["a-capped-entry-raises-and-the-batch-returns", "a-capped-entry-cache-hit-raises-again"]
+)
+def test_a_capped_batch_entry_is_its_error_and_the_batch_returns(
+    make_client: ClientFactory, name: str
+) -> None:
+    case = _batch_case(name)
+    expect = case["expect"]
+    stub = Lookups({ip: {"body": case["serve"].get(ip, answer(ip))} for ip in case["input"]})
+    client = make_client(transport=stub.transport, retries=2)
+
+    for _ in range(case.get("repeat", 1)):
+        out = client.lookup_batch(case["input"])
+
+        assert list(out) == expect["keys"]
+        for ip in expect["keys"]:
+            entry = out[ip]
+            if ip not in expect["errorKeys"]:
+                assert isinstance(entry, Result) and entry.cap_reached is None, ip
+                continue
+            assert isinstance(entry, CappedAnswerError), ip
+            assert entry.kind == expect["errorKinds"][ip]
+            assert _raised(entry) == expect["errorRaises"][ip]
+            for member, value in expect["errorResults"][ip]["present"].items():
+                assert as_wire(getattr(entry.result, member)) == value, f"{ip} {member}"
+
+    assert len(stub.calls) == expect["httpRequests"], "a capped entry is not sent again"
 
 
 def test_a_cache_hit_issues_no_second_request(make_client: ClientFactory) -> None:

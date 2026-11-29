@@ -30,8 +30,18 @@ from ._generated.models.batch_lookup_request import BatchLookupRequest
 from ._generated.models.batch_lookup_request_user_agents import BatchLookupRequestUserAgents
 from ._generated.types import UNSET, Unset
 from .bogon import unmapped
-from .errors import InternetDataError, error_from_response, oauth_error_from
-from .models import Database, Download, Pkce, Result, to_database, to_download, to_result
+from .errors import CappedAnswerError, InternetDataError, error_from_response, oauth_error_from
+from .models import (
+    AsnResult,
+    Database,
+    DomainResult,
+    Download,
+    Pkce,
+    Result,
+    to_database,
+    to_download,
+    to_result,
+)
 
 DEFAULT_BASE_URL = "https://api.internetdata.io"
 DEFAULT_CONCURRENCY = 8
@@ -851,8 +861,27 @@ def retry_delay(err: InternetDataError, attempt: int, retries: float) -> float |
     return _BACKOFF_BASE * (2.0**attempt)
 
 
-# The longest an answer past a free key's full answers or a reached cap is cached, in seconds.
+# The longest a capped answer is cached, in seconds.
 REDUCED_TTL = 60.0
+
+A = TypeVar("A", Result, AsnResult, DomainResult)
+
+
+def raise_if_capped(answer: A) -> A:
+    """The answer, or `CappedAnswerError` carrying it when it has the basics because the
+    organization's allowance is used. Raised outside every retry loop, fresh or from the
+    cache, so a hit raises again and nothing sends a second request for it."""
+    if answer.cap_reached is True:
+        raise CappedAnswerError(answer)
+    return answer
+
+
+def raise_capped_entries(answers: dict[str, Result | InternetDataError]) -> None:
+    """Each batch entry that was answered with the basics becomes its `CappedAnswerError`,
+    in place: the entry's value is the error, as a failing address's is, and the batch returns."""
+    for ip, answer in answers.items():
+        if isinstance(answer, Result) and answer.cap_reached is True:
+            answers[ip] = CappedAnswerError(answer)
 
 
 class Cache:
@@ -863,9 +892,10 @@ class Cache:
     shape. The lock is not optional, because the sync batch drives lookups from a thread
     pool and `TLRUCache` is not thread-safe.
 
-    A reduced answer, past a free key's full answers for the day or a reached cap, ends with
-    the next day's full answers or a raised cap, so it stays a minute at most rather than the TTL. It is still cached, or a
-    busy process would send every repeat of an address to the API.
+    A capped answer, past a free key's full answers for the day or a paid key's quota or cap,
+    ends with the next day's full answers or a raised cap, so it stays a minute at most rather
+    than the TTL. It is still cached, or a busy process would send every repeat of an address
+    to the API, and each hit raises again.
     """
 
     def __init__(
@@ -878,7 +908,7 @@ class Cache:
         self._lock = threading.Lock()
 
     def _expires(self, _key: Key, result: Result, now: float) -> float:
-        if result.trial_expired is True or result.cap_reached is True:
+        if result.cap_reached is True:
             return now + min(self._ttl, REDUCED_TTL)
         return now + self._ttl
 

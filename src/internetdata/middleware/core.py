@@ -22,7 +22,7 @@ from .._core import DEFAULT_BASE_URL, check_timeout
 from ..aio import AsyncInternetData
 from ..bogon import is_bogon
 from ..client import InternetData
-from ..errors import InternetDataError
+from ..errors import CappedAnswerError, InternetDataError
 from ..models import Result
 from ._crawlers import CRAWLER_TERMS
 from .condition import Conditions, matches, missing_members, validate
@@ -71,6 +71,11 @@ MAX_AGENTS_PER_ADDRESS = 4
 _AGENTS_TTL = 60 * 60.0
 _AGENTS_MAX_ADDRESSES = 10_000
 
+# The most often one middleware logs a capped lookup, in seconds: it is the same on every
+# request until the allowance is back, so saying so once a minute is a signal and once per
+# request is an outage of its own.
+CAPPED_LOG_INTERVAL = 60.0
+
 # The one member of an answer that a request sending no agent never gets, so a condition
 # naming it is no plan gap for that request.
 _UNSENT = ("user_agent",)
@@ -106,9 +111,11 @@ class Lookup:
     blocked: bool
     #: The address that was classified, as the selector resolved it.
     ip: str | None = None
-    #: The answer. None when the lookup failed.
+    #: The answer. None when the lookup failed, and when it was capped: a capped answer is a
+    #: failed lookup, so nothing is attached (the basics are the error's ``result``).
     result: Result | None = None
-    #: Why the lookup failed. None when it succeeded.
+    #: Why the lookup failed, a ``CappedAnswerError`` for a capped answer. None when it
+    #: succeeded.
     error: Exception | None = None
     #: Whether the request passed as a crawler: its answer's ``user_agent.verdict`` is
     #: ``verified``, or, where its agent was not sent, ``bot.verified`` is true.
@@ -178,6 +185,7 @@ class _Base(Generic[Req]):
         options: Options[Req],
         default_ip_selector: IpSelector[Req],
         user_agent: UserAgentSelector[Req] | None,
+        timer: Callable[[], float] = time.monotonic,
     ) -> None:
         validate(options.block_condition)
         check_timeout(options.timeout)
@@ -192,6 +200,9 @@ class _Base(Generic[Req]):
         self._user_agent = user_agent
         self._agents = _CrawlerAgents() if options.allow_bots else None
         self._warned: set[str] = set()
+        self._timer = timer
+        self._capped_logged: float | None = None
+        self._capped_lock = threading.Lock()
 
     @property
     def blocking(self) -> bool:
@@ -259,7 +270,26 @@ class _Base(Generic[Req]):
         )
 
     def _failed(self, ip: str, error: Exception) -> Lookup:
+        if isinstance(error, CappedAnswerError):
+            self._log_capped(ip)
         return Lookup(blocked=self._options.fail_closed, ip=ip, error=error)
+
+    def _log_capped(self, ip: str) -> None:
+        """A capped lookup fails every request alike until the allowance is back, and a site
+        that fails open would never see it, so it is logged at error level, at most once a
+        minute for this middleware however many requests fail open."""
+        now = self._timer()
+        with self._capped_lock:
+            last = self._capped_logged
+            if last is not None and now - last < CAPPED_LOG_INTERVAL:
+                return
+            self._capped_logged = now
+        _log.error(
+            "internetdata: the lookup for %s failed with quota_exceeded: this organization's "
+            "lookups with every field are used up, so the answer has the basics only and "
+            "nothing is attached to the request.",
+            ip,
+        )
 
     def _report_missing(self, result: Result, unsent: bool) -> None:
         if self._condition is None:
@@ -286,8 +316,10 @@ class Core(_Base[Req]):
         options: Options[Req],
         default_ip_selector: IpSelector[Req],
         user_agent: UserAgentSelector[Req] | None = None,
+        *,
+        timer: Callable[[], float] = time.monotonic,
     ) -> None:
-        super().__init__(options, default_ip_selector, user_agent)
+        super().__init__(options, default_ip_selector, user_agent, timer)
         client = options.client
         if client is None:
             client = InternetData(
@@ -325,8 +357,10 @@ class AsyncCore(_Base[Req]):
         options: Options[Req],
         default_ip_selector: IpSelector[Req],
         user_agent: UserAgentSelector[Req] | None = None,
+        *,
+        timer: Callable[[], float] = time.monotonic,
     ) -> None:
-        super().__init__(options, default_ip_selector, user_agent)
+        super().__init__(options, default_ip_selector, user_agent, timer)
         client = options.client
         if client is None:
             client = AsyncInternetData(

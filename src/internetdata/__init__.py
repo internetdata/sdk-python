@@ -14,6 +14,7 @@ from .aio import AsyncDatabaseApi, AsyncInternetData, AsyncOauthApi
 from .bogon import is_bogon
 from .client import DatabaseApi, InternetData, OauthApi
 from .errors import (
+    CappedAnswerError,
     ErrorKind,
     InternetDataError,
     OauthAccessDeniedError,
@@ -101,6 +102,7 @@ __all__ = [
     "AsyncOauthApi",
     "BitTorrentDetail",
     "BotDetail",
+    "CappedAnswerError",
     "CarrierDetail",
     "ClassDetail",
     "ClientRegistration",

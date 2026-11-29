@@ -63,6 +63,8 @@ from ._core import (
     parse_body,
     part_file,
     pkce_challenge,
+    raise_capped_entries,
+    raise_if_capped,
     redirect_location,
     registration_body,
     request,
@@ -213,7 +215,16 @@ class InternetData:
         paid plan the answer's `user_agent` then says whose bot it names and whether this
         address is it. The empty string sends none. An answer to one is cached apart from
         the address's plain answer and from another agent's, and a bogon carries none.
+
+        An answer with the basics only, because the organization's lookups with every field are
+        used up (`cap_reached` true), raises `CappedAnswerError` carrying it as its `result`,
+        never retried, fresh or from the cache.
         """
+        return raise_if_capped(self._answer(ip, user_agent, retries, timeout))
+
+    def _answer(
+        self, ip: str, user_agent: str | None, retries: float | None, timeout: float | None
+    ) -> Result:
         # Here as well as in _bound: a bogon or a cached answer returns before any request.
         check_timeout(timeout)
         call_retries(retries)
@@ -275,7 +286,8 @@ class InternetData:
         """What every database says about one autonomous system, by its number.
 
         Sent as given, and refused by the API as `bad_request` when it cannot read it. Not
-        cached: the cache holds addresses.
+        cached: the cache holds addresses. An answer with the basics only (`cap_reached` true)
+        raises `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
 
@@ -283,7 +295,7 @@ class InternetData:
             res = request(lookup_asn, self._client, self._bound(timeout), asn=asn)
             return parse_body(res, to_asn_result)
 
-        return self._retrying(call, self._retries if retries is None else retries)
+        return raise_if_capped(self._retrying(call, self._retries if retries is None else retries))
 
     def lookup_domain(
         self, domain: str, *, retries: float | None = None, timeout: float | None = None
@@ -292,7 +304,8 @@ class InternetData:
 
         Sent as given, and refused by the API as `bad_request` when it cannot read it; an
         internationalized name is answered under its punycode spelling. Not cached: the
-        cache holds addresses.
+        cache holds addresses. An answer with the basics only (`cap_reached` true) raises
+        `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
 
@@ -300,7 +313,7 @@ class InternetData:
             res = request(lookup_domain, self._client, self._bound(timeout), domain=domain)
             return parse_body(res, to_domain_result)
 
-        return self._retrying(call, self._retries if retries is None else retries)
+        return raise_if_capped(self._retrying(call, self._retries if retries is None else retries))
 
     def my_ip(
         self,
@@ -319,7 +332,9 @@ class InternetData:
         is IS the question: a machine that moves between networks would otherwise be
         told where it used to be.
 
-        `user_agent` is sent as `lookup` sends it, the empty string sending none.
+        `user_agent` is sent as `lookup` sends it, the empty string sending none. A key past
+        its organization's lookups with every field raises `CappedAnswerError`, as `lookup`
+        does.
         """
         call_retries(retries)
         agent = check_user_agent(user_agent)
@@ -330,7 +345,7 @@ class InternetData:
             )
             return parse_body(res, to_result)
 
-        return self._retrying(call, self._retries if retries is None else retries)
+        return raise_if_capped(self._retrying(call, self._retries if retries is None else retries))
 
     def my_entitlement(
         self, *, retries: float | None = None, timeout: float | None = None
@@ -396,6 +411,9 @@ class InternetData:
         `user_agents` maps an address to the `User-Agent` its client sent, as `lookup`'s
         `user_agent`, an address left out or given the empty string sending none. A chunk
         sends them only when one of its addresses has one.
+
+        An entry answered with the basics only (`cap_reached` true) is a `CappedAnswerError`
+        carrying it as its `result`, fresh or from the cache, and the batch returns.
         """
         check_concurrency(concurrency)
         check_timeout(timeout)
@@ -462,6 +480,7 @@ class InternetData:
                     )
                 except InternetDataError as err:
                     answers[ip] = err
+        raise_capped_entries(answers)
         return {ip: answers[unmapped(ip)] for ip in asked}
 
     def close(self) -> None:

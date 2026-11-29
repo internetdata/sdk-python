@@ -12,14 +12,15 @@ import asyncio
 import dataclasses
 import http.server
 import json
+import logging
 import threading
 import time
 from typing import Any, Self
 
 import pytest
-from helpers import HELD_FLAGS, TESTDATA, Lookups, SlowBody
+from helpers import LEFT_OUT_FLAGS, TESTDATA, Lookups, SlowBody
 
-from internetdata import AsyncInternetData, InternetData, InternetDataError
+from internetdata import AsyncInternetData, CappedAnswerError, InternetData, InternetDataError
 from internetdata.middleware import (
     AsyncCore,
     Core,
@@ -167,6 +168,140 @@ def test_fails_open_on_a_lookup_error_and_closed_only_when_asked() -> None:
     assert shut is not None and shut.blocked is True
 
 
+CAPPED = MIDDLEWARE["capped"]
+CAPPED_BODY: dict[str, Any] = CAPPED["body"]
+CAPPED_EXPECT: dict[str, Any] = CAPPED["expect"]
+CAPPED_LEVEL = getattr(logging, CAPPED_EXPECT["log"]["level"].upper())
+CAPPED_INTERVAL: float = CAPPED_EXPECT["log"]["atMostPerSeconds"]
+
+
+class Clock:
+    """A timer the test moves."""
+
+    def __init__(self) -> None:
+        self.now = 5000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _capped_core(clock: Clock | None = None, **options: Any) -> Core[Req]:
+    client = _serving(CAPPED_BODY)
+    return Core(
+        Options(client=client, block_condition={"is_vpn": True}, **options),
+        SELECTORS.default,
+        timer=clock or Clock(),
+    )
+
+
+def _capped_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.levelno >= CAPPED_LEVEL]
+
+
+def test_a_capped_lookup_is_a_failed_one_that_fails_open_with_nothing_attached() -> None:
+    assert CAPPED_EXPECT["attached"] is False and CAPPED_EXPECT["failOpen"] == "next"
+    lookup = _capped_core().evaluate(Req(ip=CAPPED_BODY["ip"]))
+
+    assert lookup is not None
+    assert lookup.blocked is False, "the request goes on"
+    assert lookup.result is None, "nothing is attached"
+    assert isinstance(lookup.error, CappedAnswerError)
+    assert (lookup.error.kind, lookup.error.retryable) == ("quota_exceeded", False)
+    assert lookup.error.result.cap_reached is True, "the basics are the error's"
+
+
+def test_a_capped_lookup_is_refused_by_a_middleware_that_fails_closed() -> None:
+    assert CAPPED_EXPECT["failClosed"] == "refuse"
+    lookup = _capped_core(fail_closed=True).evaluate(Req(ip=CAPPED_BODY["ip"]))
+
+    assert lookup is not None and lookup.blocked is True
+    assert lookup.result is None and isinstance(lookup.error, CappedAnswerError)
+
+
+def test_a_capped_lookup_is_never_retried_by_the_middleware() -> None:
+    stub = Lookups({CAPPED_BODY["ip"]: {"body": CAPPED_BODY}})
+    client = InternetData(cache=False, retries=5, transport=stub.transport)
+    core: Core[Req] = Core(Options(client=client, retries=5), SELECTORS.default)
+
+    lookup = core.evaluate(Req(ip=CAPPED_BODY["ip"]))
+
+    assert lookup is not None and isinstance(lookup.error, CappedAnswerError)
+    assert len(stub.calls) == 1
+
+
+def test_a_capped_lookup_logs_an_error_naming_quota_exceeded_once_a_minute(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    clock = Clock()
+    core = _capped_core(clock)
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        for _ in range(25):
+            core.evaluate(Req(ip=CAPPED_BODY["ip"]))
+        found = _capped_records(caplog)
+        assert len(found) == 1, "however many requests fail open"
+        assert found[0].levelno == CAPPED_LEVEL
+        assert CAPPED_EXPECT["log"]["names"] in found[0].getMessage()
+
+        clock.now += CAPPED_INTERVAL - 0.01
+        core.evaluate(Req(ip=CAPPED_BODY["ip"]))
+        assert len(_capped_records(caplog)) == 1, "still inside the minute"
+
+        clock.now += 0.02
+        core.evaluate(Req(ip=CAPPED_BODY["ip"]))
+        core.evaluate(Req(ip=CAPPED_BODY["ip"]))
+        assert len(_capped_records(caplog)) == 2, "a minute on, once more"
+
+
+def test_each_middleware_logs_a_capped_lookup_on_its_own_clock(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    first, second = _capped_core(), _capped_core()
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        first.evaluate(Req(ip=CAPPED_BODY["ip"]))
+        second.evaluate(Req(ip=CAPPED_BODY["ip"]))
+        first.evaluate(Req(ip=CAPPED_BODY["ip"]))
+    assert len(_capped_records(caplog)) == 2
+
+
+def test_a_capped_lookup_logs_through_the_async_core_too(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def evaluate() -> list[Lookup | None]:
+        stub = Lookups({CAPPED_BODY["ip"]: {"body": CAPPED_BODY}})
+        async with AsyncInternetData(cache=False, retries=0, transport=stub.transport) as client:
+            core: AsyncCore[Req] = AsyncCore(
+                Options(client=client, block_condition={"is_vpn": True}), SELECTORS.default
+            )
+            return [await core.evaluate(Req(ip=CAPPED_BODY["ip"])) for _ in range(3)]
+
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        found = asyncio.run(evaluate())
+
+    assert all(
+        lookup is not None and lookup.blocked is False and lookup.result is None for lookup in found
+    )
+    assert len(_capped_records(caplog)) == 1
+    assert CAPPED_EXPECT["log"]["names"] in _capped_records(caplog)[0].getMessage()
+
+
+def test_a_lookup_that_fails_for_another_reason_logs_no_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    core = _core(client=_serving({"ip": PUBLIC_IP, "error": "boom"}, status=500))
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        lookup = core.evaluate(Req())
+    assert lookup is not None and isinstance(lookup.error, InternetDataError)
+    assert not isinstance(lookup.error, CappedAnswerError)
+    assert _capped_records(caplog) == []
+
+
+def test_a_guard_passes_a_capped_lookup_unless_it_fails_closed() -> None:
+    lookup = _capped_core().evaluate(Req(ip=CAPPED_BODY["ip"]))
+    assert lookup is not None
+    assert Guard({"is_vpn": True}).blocks(lookup) is False
+    assert Guard({"is_vpn": True}, fail_closed=True).blocks(lookup) is True
+
+
 def test_a_private_client_address_warns_once_and_never_reaches_the_network() -> None:
     warnings: list[str] = []
     core = _core(
@@ -208,14 +343,14 @@ def test_a_missing_member_warns_once_or_raises_on_request() -> None:
     assert quiet.evaluate(Req()) is not None
 
 
-@pytest.mark.parametrize("flag", HELD_FLAGS)
-def test_a_flag_held_false_that_the_served_answer_lacks_is_a_plan_gap(flag: str) -> None:
-    """The type reads the flag False either way, so the report reads what the answer carried."""
+@pytest.mark.parametrize("flag", LEFT_OUT_FLAGS)
+def test_a_flag_the_served_answer_lacks_is_a_plan_gap(flag: str) -> None:
+    """The flag reads absent, which is what the report names."""
     warnings: list[str] = []
     core = _core(client=_serving(FREE), block_condition={flag: True}, on_warn=warnings.append)
     lookup = core.evaluate(Req())
     assert lookup is not None and lookup.blocked is False
-    assert lookup.result is not None and getattr(lookup.result, flag) is False
+    assert lookup.result is not None and getattr(lookup.result, flag) is None
     assert len(warnings) == 1
     assert warnings[0].startswith(f"block_condition names {flag},")
 
@@ -225,22 +360,22 @@ def test_a_flag_held_false_that_the_served_answer_lacks_is_a_plan_gap(flag: str)
     assert len(warnings) == 1, "a paid answer carries the flag, so nothing is missing"
 
 
-def test_a_bogon_and_a_result_built_by_hand_carry_every_held_flag() -> None:
-    condition = {flag: True for flag in HELD_FLAGS}
+def test_a_bogon_and_a_result_built_by_hand_carry_every_flag() -> None:
+    condition = {flag: True for flag in LEFT_OUT_FLAGS}
     assert missing_members(condition, InternetData().lookup("10.0.0.1")) == []
     assert missing_members(condition, dataclasses.replace(to_result(PAID), raw={})) == []
-    assert missing_members(condition, to_result(FREE)) == list(HELD_FLAGS)
+    assert missing_members(condition, to_result(FREE)) == list(LEFT_OUT_FLAGS)
 
 
 def test_an_asn_type_the_served_answer_lacks_is_a_plan_gap_by_its_path() -> None:
-    """The type reads "" either way, so the report reads the wire object inside `raw`."""
+    """The type reads absent on the free plan's answer, which the report names by its path."""
     warnings: list[str] = []
     condition = {"asn": {"type": "hosting"}}
     core = _core(client=_serving(FREE), block_condition=condition, on_warn=warnings.append)
     lookup = core.evaluate(Req())
     assert lookup is not None and lookup.blocked is False
     assert lookup.result is not None and lookup.result.asn is not None
-    assert lookup.result.asn.type == ""
+    assert lookup.result.asn.type is None
     assert len(warnings) == 1
     assert warnings[0].startswith("block_condition names asn.type,")
 
@@ -284,7 +419,7 @@ def test_an_asn_type_the_answer_lacks_is_a_plan_gap_in_the_async_core_and_a_guar
     assert [message.split(",")[0] for message in guarded] == ["block condition names asn.type"]
 
 
-@pytest.mark.parametrize("flag", HELD_FLAGS)
+@pytest.mark.parametrize("flag", LEFT_OUT_FLAGS)
 def test_a_flag_the_served_answer_lacks_is_a_plan_gap_in_the_async_core_too(flag: str) -> None:
     async def evaluate() -> tuple[Lookup | None, list[str]]:
         warnings: list[str] = []
@@ -301,7 +436,7 @@ def test_a_flag_the_served_answer_lacks_is_a_plan_gap_in_the_async_core_too(flag
     assert [message.split(",")[0] for message in warnings] == [f"block_condition names {flag}"]
 
 
-HELD_OBJECT_CONDITIONS = [
+LEFT_OUT_OBJECT_CONDITIONS = [
     ("company", {"company": {"name": "M247 LTD Vienna Infrastructure"}}),
     ("company", {"company": {"type": "hosting"}}),
     ("abuse", {"abuse": {"email": "abuse@m247.ro"}}),
@@ -309,12 +444,12 @@ HELD_OBJECT_CONDITIONS = [
 ]
 
 
-@pytest.mark.parametrize(("name", "condition"), HELD_OBJECT_CONDITIONS)
+@pytest.mark.parametrize(("name", "condition"), LEFT_OUT_OBJECT_CONDITIONS)
 def test_a_company_or_abuse_the_served_answer_lacks_is_reported_by_the_objects_name(
     name: str, condition: dict[str, Any]
 ) -> None:
-    """The type reads an empty object either way, so the report reads the wire: the object's
-    own name is missing, once, and the term never matches nor throws."""
+    """The object reads absent, so the object's own name is missing, once, and the term never
+    matches nor throws."""
     assert name not in FREE, "the free plan's answer carries neither"
     warnings: list[str] = []
     core = _core(client=_serving(FREE), block_condition=condition, on_warn=warnings.append)
@@ -326,7 +461,7 @@ def test_a_company_or_abuse_the_served_answer_lacks_is_reported_by_the_objects_n
     assert matches(condition, lookup.result) is False
 
 
-@pytest.mark.parametrize(("name", "condition"), HELD_OBJECT_CONDITIONS)
+@pytest.mark.parametrize(("name", "condition"), LEFT_OUT_OBJECT_CONDITIONS)
 def test_a_company_or_abuse_a_paid_answer_carries_is_no_plan_gap(
     name: str, condition: dict[str, Any]
 ) -> None:

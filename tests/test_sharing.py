@@ -17,7 +17,7 @@ import httpx
 import pytest
 from helpers import answer
 
-from internetdata import AsyncInternetData, InternetData, InternetDataError
+from internetdata import AsyncInternetData, CappedAnswerError, InternetData, InternetDataError
 
 # Long enough that a call started a quarter of it later is still concurrent.
 STAGGER = 0.4
@@ -27,10 +27,13 @@ class Origin:
     """Answers after a delay, and records each path and each batch's addresses, so a
     request shared or sent twice shows in the count."""
 
-    def __init__(self, delay: float, refuse: set[str] | None = None) -> None:
+    def __init__(
+        self, delay: float, refuse: set[str] | None = None, capped: set[str] | None = None
+    ) -> None:
         self.paths: list[str] = []
         self.batched: list[list[str]] = []
         self.refuse = refuse if refuse is not None else set()
+        self.capped = capped if capped is not None else set()
         self._delay = delay
         self._lock = threading.Lock()
         self.sync = httpx.MockTransport(self._handle_sync)
@@ -60,12 +63,15 @@ class Origin:
                 if ip in self.refuse:
                     errors[ip] = {"status": 403, "error": "forbidden"}
                 else:
-                    results[ip] = answer(ip)
+                    results[ip] = self._body(ip)
             return httpx.Response(200, json={"results": results, "errors": errors})
         ip = request.url.path.lstrip("/")
         if ip in self.refuse:
             return httpx.Response(403, json={"error": "forbidden"})
-        return httpx.Response(200, json=answer(ip))
+        return httpx.Response(200, json=self._body(ip))
+
+    def _body(self, ip: str) -> dict[str, Any]:
+        return answer(ip, cap_reached=True) if ip in self.capped else answer(ip)
 
 
 def in_threads(*calls: Any) -> list[Any]:
@@ -108,6 +114,47 @@ def test_async_concurrent_misses_for_one_address_share_one_request() -> None:
     outcomes = asyncio.run(main())
     assert origin.paths == ["/45.83.91.1"], f"20 callers sent {len(origin.paths)} requests"
     assert all(outcome.ip == "45.83.91.1" for outcome in outcomes)
+
+
+def test_sync_a_shared_capped_answer_raises_in_every_waiter_with_a_copy_of_its_own() -> None:
+    origin = Origin(0.2, capped={"45.83.91.1"})
+    with InternetData(transport=origin.sync) as client:
+        outcomes = in_threads(*[lambda: client.lookup("45.83.91.1")] * 8)
+    assert origin.paths == ["/45.83.91.1"], f"8 callers sent {len(origin.paths)} requests"
+    assert all(isinstance(outcome, CappedAnswerError) for outcome in outcomes)
+    assert len({id(outcome) for outcome in outcomes}) == 8, "one instance raised in every thread"
+    assert all(outcome.result.cap_reached is True for outcome in outcomes)
+
+
+def test_async_a_shared_capped_answer_raises_in_every_waiter_with_a_copy_of_its_own() -> None:
+    origin = Origin(0.2, capped={"45.83.91.1"})
+
+    async def main() -> list[Any]:
+        async with AsyncInternetData(transport=origin.aio) as client:
+            return await asyncio.gather(
+                *(client.lookup("45.83.91.1") for _ in range(8)), return_exceptions=True
+            )
+
+    outcomes = asyncio.run(main())
+    assert origin.paths == ["/45.83.91.1"], f"8 callers sent {len(origin.paths)} requests"
+    assert all(isinstance(outcome, CappedAnswerError) for outcome in outcomes)
+    assert len({id(outcome) for outcome in outcomes}) == 8, "one instance raised in every task"
+
+
+def test_sync_a_batch_joining_a_capped_lookup_in_flight_gets_the_error_for_its_entry() -> None:
+    origin = Origin(0.4, capped={"45.83.91.1"})
+    with InternetData(transport=origin.sync) as client:
+        outcomes = in_threads(
+            lambda: client.lookup("45.83.91.1"),
+            later(lambda: client.lookup_batch(["45.83.91.1", "45.83.91.2"])),
+        )
+    assert isinstance(outcomes[0], CappedAnswerError)
+    entries = outcomes[1]
+    assert isinstance(entries["45.83.91.1"], CappedAnswerError)
+    assert entries["45.83.91.1"].result.cap_reached is True
+    assert entries["45.83.91.2"].ip == "45.83.91.2"
+    assert origin.paths.count("/45.83.91.1") == 1 and "/batch" in origin.paths
+    assert origin.batched == [["45.83.91.2"]], "the capped address was awaited, not sent again"
 
 
 def test_sync_a_shared_failure_reaches_every_waiter_and_is_not_cached() -> None:

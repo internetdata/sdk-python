@@ -17,7 +17,7 @@ Requires Python 3.11 or newer. Type hints are included, and the package ships `p
 
 ## Usage
 
-**No API key needed to try it.** A lookup with no key answers the basics: `location`, `asn`, the hostname, and the bogon, Tor, relay and anycast flags. A source address has a daily allowance of them, then the call fails with `quota_exceeded` until the next UTC day, which a free key answers past. A free key answers more: every field on your organization's first lookups each UTC day, then the basics. `company` and `abuse` are not in the basics: an address's company and its abuse contact are a free key's full answers' or a paid plan's.
+**No API key needed to try it.** A lookup with no key answers the basics: `location`, `asn`, the hostname, and the bogon, Tor, relay and anycast flags. A source address has a daily allowance of them, then the call fails with `quota_exceeded` until the next UTC day, which a free key answers past. A free key answers more: every field on your organization's first lookups each UTC day, then the basics, which [raise `CappedAnswerError`](#a-capped-answer) with the answer in it. `company` and `abuse` are not in the basics: an address's company and its abuse contact are a free key's full answers' or a paid plan's.
 
 ```python
 from internetdata import InternetData
@@ -39,7 +39,7 @@ with InternetData() as client:
 
 ### With an API key
 
-A paid plan answers every field: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the company and its abuse contact, the Whois records and more. Its quotas differ only in how many lookups they include. A free key answers every field on your organization's first lookups each UTC day, then the basics. Create a key in the [console](https://app.internetdata.io), then pass it in:
+A paid plan answers every field: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the company and its abuse contact, the Whois records and more. Its quotas differ only in how many lookups they include. A free key answers every field on your organization's first lookups each UTC day, then the basics, as a [`CappedAnswerError`](#a-capped-answer). Create a key in the [console](https://app.internetdata.io), then pass it in:
 
 ```python
 import os
@@ -107,7 +107,7 @@ for ip, result in results.items():
     print(f"{ip}: {result.is_vpn}")
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address answered with the basics because your organization's lookups with every field are used up is that entry's [`CappedAnswerError`](#a-capped-answer), and its `result` holds the basics.
 
 How many chunks are in flight at once, how many times a failed chunk is retried and how long each request may take are configurable per call:
 
@@ -153,7 +153,7 @@ client = InternetData(cache_max_size=50_000, cache_ttl=6 * 60 * 60)
 client_no_cache = InternetData(cache=False)
 ```
 
-An answer with `trial_expired` or `cap_reached` true is cached for a minute at most, so full answers returning, or a raised cap, reach you within a minute.
+A capped answer is cached for a minute at most, so full answers returning, or a raised cap, reach you within a minute. Each lookup it answers raises again, from the cache, and sends no request.
 
 ### Private and reserved addresses
 
@@ -220,7 +220,25 @@ result = client.lookup("146.70.116.130", timeout=2)
 
 **Changed in 2.2.0:** a timeout of 0 or less, NaN or a string used to be accepted, and failed every call.
 
-Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`: a lookup with no key whose source address has used its allowance for the UTC day, or a refusal from something in between, such as a proxy. The library retries rate limits for you, but not `quota_exceeded`, and nothing else you sent either. A free key answers past the keyless allowance, and a paid key past its overage cap gets `cap_reached` instead.
+Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`: a lookup with no key whose source address has used its allowance for the UTC day, or a refusal from something in between, such as a proxy. The library retries rate limits for you, but not `quota_exceeded`, and nothing else you sent either.
+
+#### A capped answer
+
+A key whose organization has used up its lookups with every field (a free key's for the UTC day, a paid key's quota or overage cap) is still answered, with the basics and `cap_reached` true. The library raises that as a `quota_exceeded` rather than hand you an answer that has quietly lost the fields your code was built on: a `CappedAnswerError`, which is an `InternetDataError` with `retryable` false and status 200. Its `result` is the answer the API served, so a program that can carry on with the basics reads them there:
+
+```python
+from internetdata import CappedAnswerError
+
+try:
+    result = client.lookup("146.70.116.130")
+except CappedAnswerError as err:
+    result = err.result   # the basics, with cap_reached True
+    print(err.message)    # this organization's lookups with every field are used up; this answer has the basics
+```
+
+`lookup`, `my_ip`, `lookup_asn` and `lookup_domain` raise it, on both clients, whether the answer is fresh or comes from the cache, and no client option turns it off. In a batch it is that entry's value, and the batch still returns. A private address and a lookup with no key never raise it.
+
+**Changed in 3.0.0:** a capped answer used to be returned with `cap_reached` or `trial_expired` true. `trial_expired` is gone from every answer.
 
 ### Database downloads
 
@@ -373,20 +391,17 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Fields your plan does not include
 
-The basics, which a lookup with no key answers, leave out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, included), the city and region, the kind of network the AS runs (`asn.type`), the company and the abuse contact (`company`, `abuse`), the Whois records and the hosted domains. A free key's answer carries `trial_expired`, true once the organization's full answers for the UTC day are used, when the answer has the basics. A paid key's carries `cap_reached`, true once its organization's overage cap is reached, when the answer has the basics and isn't billed. Those are `None` when your key does not include them, which means "not in your plan" rather than "checked, and no", inside `location` and `asn` too. The exception, until the next major, is `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`, `is_bittorrent`, `asn.type`, `company` and `abuse`: they keep their plain types, `bool`, `str`, `Company` and `AbuseContact`, and read `False`, `""` and an empty `Company` or `AbuseContact` (its `name` and `domain`, its `email`, read `""`) when the answer leaves them out, so `result.raw` is how you tell a member the answer carried from one it did not.
+The basics, which a lookup with no key answers, leave out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, included), the city and region, the kind of network the AS runs (`asn.type`), the company and the abuse contact (`company`, `abuse`), the Whois records and the hosted domains. Every one is `None` when the answer leaves it out, which means "not in your plan" rather than "checked, and no", inside `location` and `asn` too: never `False`, `""` or an empty object. `result.raw` is the answer as served, if you need to tell a member the API sent as `false` from one it left out. A key's answer carries `cap_reached`, false while the answer has every field, and [a capped answer](#a-capped-answer) raises.
 
 ```python
 result.flagged("is_hosting")   # False rather than None on a plan without it
 result.is_hosting is None      # True in the basics: not in your plan
-result.is_bot                  # False in the basics, which leave it out
-"is_bot" in result.raw         # False in the basics: it was not in the answer
-result.asn.type                # "" in the basics, which leave it out
-"type" in result.raw["asn"]    # False in the basics: it was not in the answer
-result.company.name            # "" in the basics, which leave `company` out
-"company" in result.raw        # False in the basics: it was not in the answer
+result.is_bot is None          # True in the basics, which leave it out
+result.asn.type is None        # True in the basics, which leave it out
+result.company is None         # True in the basics, which leave `company` out
+result.abuse is None           # True in the basics, which leave `abuse` out
 result.location.city is None   # True in the basics
-result.trial_expired is True   # a free key's full answers for the day are used
-result.cap_reached is True     # a paid key is past its overage cap
+"is_bot" in result.raw         # False in the basics: it was not in the answer
 ```
 
 ### A value the API adds

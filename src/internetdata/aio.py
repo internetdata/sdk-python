@@ -67,6 +67,8 @@ from ._core import (
     parse_body,
     part_file,
     pkce_challenge,
+    raise_capped_entries,
+    raise_if_capped,
     redirect_location,
     registration_body,
     request_async,
@@ -191,7 +193,16 @@ class AsyncInternetData:
         paid plan the answer's `user_agent` then says whose bot it names and whether this
         address is it. The empty string sends none. An answer to one is cached apart from
         the address's plain answer and from another agent's, and a bogon carries none.
+
+        An answer with the basics only, because the organization's lookups with every field are
+        used up (`cap_reached` true), raises `CappedAnswerError` carrying it as its `result`,
+        never retried, fresh or from the cache.
         """
+        return raise_if_capped(await self._answer(ip, user_agent, retries, timeout))
+
+    async def _answer(
+        self, ip: str, user_agent: str | None, retries: float | None, timeout: float | None
+    ) -> Result:
         # Here as well as in _bound: a bogon or a cached answer returns before any request.
         check_timeout(timeout)
         call_retries(retries)
@@ -256,7 +267,8 @@ class AsyncInternetData:
         """What every database says about one autonomous system, by its number.
 
         Sent as given, and refused by the API as `bad_request` when it cannot read it. Not
-        cached: the cache holds addresses.
+        cached: the cache holds addresses. An answer with the basics only (`cap_reached` true)
+        raises `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
 
@@ -264,7 +276,9 @@ class AsyncInternetData:
             res = await request_async(lookup_asn, self._client, self._bound(timeout), asn=asn)
             return parse_body(res, to_asn_result)
 
-        return await self._retrying(call, self._retries if retries is None else retries)
+        return raise_if_capped(
+            await self._retrying(call, self._retries if retries is None else retries)
+        )
 
     async def lookup_domain(
         self, domain: str, *, retries: float | None = None, timeout: float | None = None
@@ -273,7 +287,8 @@ class AsyncInternetData:
 
         Sent as given, and refused by the API as `bad_request` when it cannot read it; an
         internationalized name is answered under its punycode spelling. Not cached: the
-        cache holds addresses.
+        cache holds addresses. An answer with the basics only (`cap_reached` true) raises
+        `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
 
@@ -283,7 +298,9 @@ class AsyncInternetData:
             )
             return parse_body(res, to_domain_result)
 
-        return await self._retrying(call, self._retries if retries is None else retries)
+        return raise_if_capped(
+            await self._retrying(call, self._retries if retries is None else retries)
+        )
 
     async def my_ip(
         self,
@@ -302,7 +319,9 @@ class AsyncInternetData:
         is IS the question: a machine that moves between networks would otherwise be
         told where it used to be.
 
-        `user_agent` is sent as `lookup` sends it, the empty string sending none.
+        `user_agent` is sent as `lookup` sends it, the empty string sending none. A key past
+        its organization's lookups with every field raises `CappedAnswerError`, as `lookup`
+        does.
         """
         call_retries(retries)
         agent = check_user_agent(user_agent)
@@ -313,7 +332,9 @@ class AsyncInternetData:
             )
             return parse_body(res, to_result)
 
-        return await self._retrying(call, self._retries if retries is None else retries)
+        return raise_if_capped(
+            await self._retrying(call, self._retries if retries is None else retries)
+        )
 
     async def my_entitlement(
         self, *, retries: float | None = None, timeout: float | None = None
@@ -368,6 +389,9 @@ class AsyncInternetData:
         `unauthorized` error, and a free-plan key's request of two or more a
         `bad_request` (HTTP 402). A request of one address is answered as its lookup
         would be.
+
+        An entry answered with the basics only (`cap_reached` true) is a `CappedAnswerError`
+        carrying it as its `result`, fresh or from the cache, and the batch returns.
 
         Each batch gets its own semaphore sized for THIS call, so a per-call concurrency
         really is the ceiling rather than being silently capped by the client's. A per-call
@@ -445,6 +469,7 @@ class AsyncInternetData:
                     )
                 except InternetDataError as err:
                     answers[ip] = err
+        raise_capped_entries(answers)
         return {ip: answers[unmapped(ip)] for ip in asked}
 
     # One POST /batch, mapped back onto the addresses it was asked about. A chunk-level

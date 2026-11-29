@@ -5,11 +5,12 @@ from __future__ import annotations
 import datetime
 import math
 import re
-from typing import Any, Literal
+from typing import Any, Generic, Literal, TypeVar
 
 import httpx
 
 __all__ = [
+    "CappedAnswerError",
     "ErrorKind",
     "InternetDataError",
     "OauthAccessDeniedError",
@@ -70,6 +71,43 @@ class InternetDataError(Exception):
             f"{type(self).__name__}(kind={self.kind!r}, status={self.status!r}, "
             f"message={str(self)!r})"
         )
+
+
+ResultT = TypeVar("ResultT")
+
+#: What a capped answer's error says: no figure and no plan, since the answer is the same
+#: whatever the allowance was.
+CAPPED_MESSAGE = (
+    "this organization's lookups with every field are used up; this answer has the basics"
+)
+
+
+class CappedAnswerError(InternetDataError, Generic[ResultT]):
+    """A lookup answered with the basics because the organization's allowance is used: a
+    free key's full answers for the UTC day, or a paid key's quota or overage cap. The API
+    keeps answering such a key, so without this an integration would run on without the
+    fields it was built on and nobody would notice.
+
+    Its `kind` is `quota_exceeded`, never retryable, with `status` 200. `result` is the
+    answer itself, typed as the call's (`Result`, `AsnResult` or `DomainResult`), so a
+    catch that carries on with the basics has them:
+
+    ```python
+    try:
+        result = client.lookup(ip)
+    except CappedAnswerError as err:
+        result = err.result
+    ```
+
+    No client option turns it off. A batch holds one as that address's value.
+    """
+
+    result: ResultT
+    """The answer the API served: every member it carries, `cap_reached` true."""
+
+    def __init__(self, result: ResultT) -> None:
+        super().__init__("quota_exceeded", CAPPED_MESSAGE, 200)
+        self.result = result
 
 
 class OauthError(InternetDataError):

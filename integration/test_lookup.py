@@ -5,6 +5,10 @@ Nothing here pins a field COUNT or the plan the key's organization is on. What a
 answer must satisfy on any plan: every member the response carried reached the result as
 served, and every member it did not carry reads as None, never as false, 0 or an empty
 string, inside a shared object too (`location.city`).
+
+The key's organization is on the free plan and usually has its day's full lookups spent, so
+a keyed lookup either answers with `cap_reached` false or raises `CappedAnswerError` whose
+`result` has it true: each is asserted by that relation, never by which one happened.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import dataclasses
 import importlib.metadata
 import ipaddress
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 import credential
@@ -21,9 +26,8 @@ import pytest
 from credential import PROD_API, STAGING, STAGING_API
 from staging import PACKAGE, Recorder
 
-# Only what every release in the range exports: the lookups' own names are imported inside
-# the tests, which the version gate skips on an older release before they run.
-from internetdata import InternetData, InternetDataError
+# The range is the releases that raise a capped answer, so its name is imported here.
+from internetdata import CappedAnswerError, InternetData, InternetDataError
 
 # The spec's own example address, and an AS and a domain every database knows.
 PROBE = "146.70.116.130"
@@ -45,7 +49,7 @@ pytestmark = pytest.mark.skipif(
 @pytest.mark.parametrize("api", APIS)
 def test_a_keyless_lookup_reads_as_served(api: str) -> None:
     keyless = Keyless()
-    with InternetData(base_url=APIS[api], transport=keyless) as client:
+    with InternetData(base_url=APIS[api], transport=keyless, retries=0) as client:
         result = client.lookup(PROBE)
 
     assert keyless.paths == [f"/{PROBE}"], keyless.paths
@@ -59,7 +63,7 @@ def test_a_keyless_lookup_reads_as_served(api: str) -> None:
 
 @pytest.mark.parametrize("api", APIS)
 def test_a_keyless_as_and_domain_lookup_read_as_served(api: str) -> None:
-    with InternetData(base_url=APIS[api]) as client:
+    with InternetData(base_url=APIS[api], retries=0) as client:
         asn = client.lookup_asn(ASN)
         domain = client.lookup_domain(DOMAIN)
 
@@ -75,7 +79,7 @@ def test_a_keyless_as_and_domain_lookup_read_as_served(api: str) -> None:
 def test_my_ip_answers_the_calling_address(api: str) -> None:
     from internetdata import is_bogon
 
-    with InternetData(base_url=APIS[api]) as client:
+    with InternetData(base_url=APIS[api], retries=0) as client:
         result = client.my_ip()
 
     assert not is_bogon(str(ipaddress.ip_address(result.ip))), result.ip
@@ -87,7 +91,7 @@ def test_a_keyless_batch_is_refused_once_and_its_bogon_still_answered(api: str) 
     from internetdata import Result
 
     keyless = Keyless()
-    with InternetData(base_url=APIS[api], transport=keyless) as client:
+    with InternetData(base_url=APIS[api], transport=keyless, retries=0) as client:
         # Two addresses on the wire: a keyless batch of one is answered as its lookup.
         got = client.lookup_batch([PROBE, "8.8.8.8", "10.0.0.1"])
 
@@ -102,7 +106,10 @@ def test_a_keyless_batch_is_refused_once_and_its_bogon_still_answered(api: str) 
 
 @pytest.mark.parametrize("api", APIS)
 def test_a_keyless_entitlement_is_unauthorized(api: str) -> None:
-    with InternetData(base_url=APIS[api]) as client, pytest.raises(InternetDataError) as caught:
+    with (
+        InternetData(base_url=APIS[api], retries=0) as client,
+        pytest.raises(InternetDataError) as caught,
+    ):
         client.my_entitlement()
 
     assert (caught.value.kind, caught.value.status) == ("unauthorized", 401)
@@ -129,11 +136,11 @@ def test_the_oauth_accessor_signs_in_at_the_apex_of_the_api_host() -> None:
 def test_the_key_reaches_the_wire_and_the_answer_keeps_its_shape() -> None:
     keyed, recorder = keyed_client()
     try:
-        result = keyed.lookup(PROBE)
-        domain = keyed.lookup_domain(DOMAIN)
+        result, capped = keyed_answer(lambda: keyed.lookup(PROBE))
+        domain, domain_capped = keyed_answer(lambda: keyed.lookup_domain(DOMAIN))
     finally:
         keyed.close()
-    with InternetData(base_url=STAGING_API) as client:
+    with InternetData(base_url=STAGING_API, retries=0) as client:
         keyless = client.lookup(PROBE)
 
     assert recorder.facts, "no request reached the staging API"
@@ -141,10 +148,29 @@ def test_the_key_reaches_the_wire_and_the_answer_keeps_its_shape() -> None:
         assert fact.carried_key, f"the request to {fact.path} carried no key"
     assert_read_as_served(result, result.raw, "answer")
     assert_read_as_served(domain, domain.raw, "domain answer")
-    # A free key's answer is the basics once its full answers for the day are used, and marks it.
-    dropped = set(keyless.raw) - set(result.raw) - {"trial_expired"}
+    assert result.cap_reached is capped and domain.cap_reached is domain_capped
+    # A key's answer past its day's full lookups is the basics, which a keyless one serves.
+    dropped = set(keyless.raw) - set(result.raw)
     assert not dropped, f"the key's answer drops {sorted(dropped)}, which a keyless one serves"
-    print(f"==> staging: {PROBE} keyed, {len(result.raw)} members")
+    print(f"==> staging: {PROBE} keyed, {len(result.raw)} members, capped: {capped}")
+
+
+def test_a_keyed_lookup_answers_or_raises_quota_exceeded_with_the_basics() -> None:
+    keyed, _ = keyed_client()
+    try:
+        outcomes = [
+            keyed_answer(lambda: keyed.lookup(PROBE)),
+            keyed_answer(lambda: keyed.lookup_asn(ASN)),
+            keyed_answer(lambda: keyed.lookup_domain(DOMAIN)),
+            keyed_answer(lambda: keyed.my_ip()),
+        ]
+    finally:
+        keyed.close()
+
+    for answered, capped in outcomes:
+        assert "trial_expired" not in answered.raw, "the answer carries a member the spec dropped"
+        assert answered.cap_reached is capped, "the flag and the raise say the same thing"
+        assert_read_as_served(answered, answered.raw, "answer")
 
 
 def test_the_keys_entitlement_reads() -> None:
@@ -183,42 +209,30 @@ def keyed_client() -> tuple[InternetData, Recorder]:
     return InternetData(credential.key(), base_url=STAGING_API, transport=recorder), recorder
 
 
-# Held at their non-optional public type until the next major, so one left out reads False; so
-# does the AS's `type`, a `str`, read empty.
-HELD_FLAGS = (
-    "is_bot",
-    "is_carrier",
-    "is_satellite",
-    "is_ssh",
-    "is_smtp",
-    "is_web",
-    "is_dns_resolver",
-    "is_bittorrent",
-)
+def keyed_answer(call: Callable[[], Any]) -> tuple[Any, bool]:
+    """What a keyed lookup answers, and whether it was capped: the answer itself, or the
+    `result` of the `quota_exceeded` it raised, which is `cap_reached` true by that error's
+    definition. A key's organization usually has its day's full lookups spent."""
+    try:
+        return call(), False
+    except CappedAnswerError as err:
+        assert (err.kind, err.retryable, err.status) == ("quota_exceeded", False, 200)
+        assert err.result.cap_reached is True, "the error's answer is the capped one"
+        assert err.result.raw["cap_reached"] is True
+        return err.result, True
 
 
 def assert_read_as_served(value: Any, served: Any, where: str) -> None:
     """Every member `served` carries reached `value` as served, and every member it did not
-    carry reads as None, a held flag as False, the AS's `type` as "" and `company` and `abuse`
-    as an empty object. A member the API serves and this release does not model is the API
-    moving ahead of it, and is left alone."""
+    carry reads as None: a flag, the AS's `type`, `company` and `abuse` too. A member the API
+    serves and this release does not model is the API moving ahead of it, and is left alone."""
     for member in dataclasses.fields(value):
         if member.name == "raw":
             continue
         held = getattr(value, member.name)
         name = f"{where}.{member.name}"
         if member.name not in served:
-            if where == "answer" and member.name in HELD_FLAGS:
-                assert held is False, f"{name} is not served, so it must read as False"
-            elif name == "answer.asn.type":
-                assert held == "", f"{name} is not served, so it must read as empty"
-            elif name in ("answer.company", "answer.abuse"):
-                assert held is not None, f"{name} is not served, so it must read as an empty object"
-                assert not any(getattr(held, f.name) for f in dataclasses.fields(held)), (
-                    f"{name} is not served, so every member must read empty"
-                )
-            else:
-                assert held is None, f"{name} is not served, so it must read as None, not {held!r}"
+            assert held is None, f"{name} is not served, so it must read as None, not {held!r}"
             continue
         wire = served[member.name]
         if dataclasses.is_dataclass(held):

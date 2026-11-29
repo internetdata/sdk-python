@@ -1,28 +1,27 @@
-"""An answer past a free key's full answers or a reached cap ends with the next day's full
-answers or a raised cap, so it is cached for a minute at most rather than for the client's TTL."""
+"""A capped answer ends with the next day's full answers or a raised cap, so it is cached for a
+minute at most rather than for the client's TTL, and every hit raises again."""
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 import pytest
 from helpers import ClientFactory, Stub, answer
 
+from internetdata import CappedAnswerError
 from internetdata._core import Cache
 
 FLAGS: dict[str, dict[str, Any]] = {
     "45.83.91.1": {},
-    "45.83.91.2": {"trial_expired": False, "cap_reached": False},
-    "45.83.91.3": {"trial_expired": True},
+    "45.83.91.2": {"cap_reached": False},
     "45.83.91.4": {"cap_reached": True},
 }
 
 CASES = [
     ("45.83.91.1", 3600.0, 3600.0),
     ("45.83.91.2", 3600.0, 3600.0),
-    ("45.83.91.3", 3600.0, 60.0),
     ("45.83.91.4", 3600.0, 60.0),
-    ("45.83.91.3", 5.0, 5.0),
     ("45.83.91.4", 5.0, 5.0),
     ("45.83.91.1", 5.0, 5.0),
 ]
@@ -57,7 +56,8 @@ def test_each_answer_is_cached_as_long_as_its_flags_allow(
     client.client._cache = cache
 
     if how == "lookup":
-        client.lookup(ip)
+        with contextlib.suppress(CappedAnswerError):
+            client.lookup(ip)
     else:
         client.lookup_batch([ip, "45.83.91.1"])
 
@@ -67,14 +67,32 @@ def test_each_answer_is_cached_as_long_as_its_flags_allow(
     assert cache.get((ip, None)) is None, f"{ip} under a {ttl} s TTL outlived {want} s"
 
 
-def test_a_reduced_answer_is_still_cached_so_a_repeat_sends_nothing(
+def test_a_capped_answer_is_still_cached_so_each_repeat_raises_and_sends_nothing(
     make_client: ClientFactory,
 ) -> None:
     s = stub()
     client = make_client(transport=s.transport)
 
-    client.lookup("45.83.91.3")
-    again = client.lookup("45.83.91.3")
+    for _ in range(3):
+        with pytest.raises(CappedAnswerError) as caught:
+            client.lookup("45.83.91.4")
+        assert caught.value.result.cap_reached is True
 
-    assert again.trial_expired is True
     assert len(s.requests) == 1
+
+
+def test_a_capped_answer_that_ends_with_the_minute_is_asked_for_again(
+    make_client: ClientFactory,
+) -> None:
+    s = stub()
+    client = make_client(transport=s.transport)
+    timer = FakeTimer()
+    client.client._cache = Cache(100, 3600.0, timer=timer)
+
+    with pytest.raises(CappedAnswerError):
+        client.lookup("45.83.91.4")
+    timer.now += 61.0
+    with pytest.raises(CappedAnswerError):
+        client.lookup("45.83.91.4")
+
+    assert len(s.requests) == 2
