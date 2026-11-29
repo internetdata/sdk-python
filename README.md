@@ -17,7 +17,7 @@ Requires Python 3.11 or newer. Type hints are included, and the package ships `p
 
 ## Usage
 
-**No API key needed to start.** Unlimited, the free plan, answers `location`, `asn`, `company`, `abuse`, the hostname and the bogon, Tor, relay and anycast flags, with no daily or monthly cap, with a key or without one.
+**No API key needed to try it.** A lookup with no key answers the basics: `location`, `asn`, the hostname, and the bogon, Tor, relay and anycast flags. A source address has a daily allowance of them, then the call fails with `quota_exceeded` until the next UTC day, which a free key answers past. A free key answers more: every field on your organization's first lookups each UTC day, then the basics. `company` and `abuse` are not in the basics: an address's company and its abuse contact are a free key's full answers' or a paid plan's.
 
 ```python
 from internetdata import InternetData
@@ -27,7 +27,7 @@ client = InternetData()
 result = client.lookup("146.70.116.130")
 print(result.location.country)    # 'AT'
 print(result.asn.name)            # 'M247 Europe SRL'
-print(result.company.name)        # who uses the address
+print(result.is_tor)              # False
 ```
 
 The client holds an HTTP connection pool, so use it as a context manager, or call `client.close()` when you are done with it:
@@ -39,7 +39,7 @@ with InternetData() as client:
 
 ### With an API key
 
-A paid plan answers every field: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the Whois records and more. Its quotas differ only in how many lookups they include, and a free account tries every field. Create a key in the [console](https://app.internetdata.io), then pass it in:
+A paid plan answers every field: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the company and its abuse contact, the Whois records and more. Its quotas differ only in how many lookups they include. A free key answers every field on your organization's first lookups each UTC day, then the basics. Create a key in the [console](https://app.internetdata.io), then pass it in:
 
 ```python
 import os
@@ -50,6 +50,7 @@ result = client.lookup("146.70.116.130")
 print(result.is_vpn)              # True, on a paid plan
 print(result.vpn.provider)        # 'mullvad', on a paid plan
 print(result.location.city)       # 'Vienna', on a paid plan
+print(result.company.name)        # who uses the address, on a paid plan
 print(result.bot.agents)          # ('Googlebot',) for a crawler's address, on a paid plan
 ```
 
@@ -85,10 +86,10 @@ acct = client.my_entitlement()
 print(acct.plan.key)          # data_4
 print(acct.plan.name)         # Data, the name to show
 print(acct.usage.requests)    # 580
-print(acct.usage.window_end)  # when the allowance resets, or its trial ends on the free plan
+print(acct.usage.window_end)  # when the allowance resets, or the UTC day ends on the free plan
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period; on the free plan it counts its trial, the lookups answered with every field, in a window that begins at the organization's first keyed lookup and ends once. It is the same number a lookup is gated on. `hard_limit` is `None` on an uncapped plan, which is not the same as zero.
+Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period; on the free plan it counts the lookups answered with every field, in the UTC day. It is the same number a lookup is gated on. `hard_limit` is `None` on an uncapped plan, which is not the same as zero.
 
 Both are on the async client too: `await client.my_ip()` and `await client.my_entitlement()`.
 
@@ -116,7 +117,7 @@ results = client.lookup_batch(many_ips, concurrency=4, retries=4, timeout=30)
 
 ### Is that crawler who it says it is?
 
-Pass the `User-Agent` the visitor sent, and on a paid plan the answer's `user_agent` says which client it names and whether this address is it: `verified` when its operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. A batch takes a map from address to agent, and an address with none sends none. Unlimited, without a key or past a free key's trial, never carries `user_agent`.
+Pass the `User-Agent` the visitor sent, and on a paid plan the answer's `user_agent` says which client it names and whether this address is it: `verified` when its operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. A batch takes a map from address to agent, and an address with none sends none. An answer without a key, or a free key's once its full answers for the day are used, never carries `user_agent`.
 
 ```python
 result = client.lookup("66.249.66.1", user_agent=request_user_agent)
@@ -152,7 +153,7 @@ client = InternetData(cache_max_size=50_000, cache_ttl=6 * 60 * 60)
 client_no_cache = InternetData(cache=False)
 ```
 
-An answer with `trial_expired` or `cap_reached` true is cached for a minute at most, so a renewed trial or a raised cap reaches you within a minute.
+An answer with `trial_expired` or `cap_reached` true is cached for a minute at most, so full answers returning, or a raised cap, reach you within a minute.
 
 ### Private and reserved addresses
 
@@ -219,7 +220,7 @@ result = client.lookup("146.70.116.130", timeout=2)
 
 **Changed in 2.2.0:** a timeout of 0 or less, NaN or a string used to be accepted, and failed every call.
 
-Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`. The library retries rate limits for you, but not `quota_exceeded`, and nothing else you sent either. The API itself always sends `Retry-After` with a 429, so that one comes from something in between, such as a proxy; a paid key past its overage cap gets `cap_reached` instead.
+Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`: a lookup with no key whose source address has used its allowance for the UTC day, or a refusal from something in between, such as a proxy. The library retries rate limits for you, but not `quota_exceeded`, and nothing else you sent either. A free key answers past the keyless allowance, and a paid key past its overage cap gets `cap_reached` instead.
 
 ### Database downloads
 
@@ -372,17 +373,19 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Fields your plan does not include
 
-Unlimited leaves out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, included), the city and region, the kind of network the AS runs (`asn.type`), the Whois records and the hosted domains; a free-plan key's answer carries `trial_expired`, true once its trial is spent. A paid key's carries `cap_reached`, true once its organization's overage cap is reached, when the answer has Unlimited's fields and isn't billed. Those are `None` when your key does not include them, which means "not in your plan" rather than "checked, and no", inside `location`, `asn`, `company` and `abuse` too. The exception, until the next major, is `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`, `is_bittorrent` and `asn.type`: they keep their plain types, `bool` and `str`, and read `False` and `""` when the answer leaves them out, so `result.raw` is how you tell a member the answer carried from one it did not.
+The basics, which a lookup with no key answers, leave out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, included), the city and region, the kind of network the AS runs (`asn.type`), the company and the abuse contact (`company`, `abuse`), the Whois records and the hosted domains. A free key's answer carries `trial_expired`, true once the organization's full answers for the UTC day are used, when the answer has the basics. A paid key's carries `cap_reached`, true once its organization's overage cap is reached, when the answer has the basics and isn't billed. Those are `None` when your key does not include them, which means "not in your plan" rather than "checked, and no", inside `location` and `asn` too. The exception, until the next major, is `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`, `is_bittorrent`, `asn.type`, `company` and `abuse`: they keep their plain types, `bool`, `str`, `Company` and `AbuseContact`, and read `False`, `""` and an empty `Company` or `AbuseContact` (its `name` and `domain`, its `email`, read `""`) when the answer leaves them out, so `result.raw` is how you tell a member the answer carried from one it did not.
 
 ```python
 result.flagged("is_hosting")   # False rather than None on a plan without it
-result.is_hosting is None      # True on Unlimited: not in your plan
-result.is_bot                  # False on Unlimited, which leaves it out
-"is_bot" in result.raw         # False on Unlimited: it was not in the answer
-result.asn.type                # "" on Unlimited, which leaves it out
-"type" in result.raw["asn"]    # False on Unlimited: it was not in the answer
-result.location.city is None   # True on Unlimited
-result.trial_expired is True   # a free-plan key's trial is spent
+result.is_hosting is None      # True in the basics: not in your plan
+result.is_bot                  # False in the basics, which leave it out
+"is_bot" in result.raw         # False in the basics: it was not in the answer
+result.asn.type                # "" in the basics, which leave it out
+"type" in result.raw["asn"]    # False in the basics: it was not in the answer
+result.company.name            # "" in the basics, which leave `company` out
+"company" in result.raw        # False in the basics: it was not in the answer
+result.location.city is None   # True in the basics
+result.trial_expired is True   # a free key's full answers for the day are used
 result.cap_reached is True     # a paid key is past its overage cap
 ```
 

@@ -123,8 +123,8 @@ class Lookup:
 @dataclass(slots=True)
 class Options(Generic[Req]):
     """How a middleware behaves. Everything is optional, though a server almost
-    certainly wants an api_key: without one a lookup is on Unlimited, the free plan, and
-    every lookup shares the rate limit of the server's one address."""
+    certainly wants an api_key: without one a lookup answers the basics, and every lookup
+    shares the allowance and rate limit of the server's one address."""
 
     #: An existing client to use. Prefer this if you already hold one: two clients mean
     #: two caches, and a cache is per instance because two keys can be on different
@@ -162,8 +162,8 @@ class Options(Generic[Req]):
     #: ``MAX_AGENTS_PER_ADDRESS`` crawler agents an hour: past those, the lookup sends none,
     #: and the request passes as a crawler only where the answer's ``bot.verified`` is true.
     #: Off by default, so the cache keeps one answer per address rather than one per agent.
-    #: Only a paid plan's answer carries the verdict: a keyless client, a spent trial or a
-    #: bogon peer never gets one, and lets nothing through.
+    #: Only a full answer carries the verdict: a keyless client, a free key past its full answers
+    #: for the day or a bogon peer never gets one, and lets nothing through.
     allow_bots: bool = False
     _warned: set[str] = field(default_factory=set, repr=False)
 
@@ -475,7 +475,7 @@ def _report_unverified(action: MissingFieldAction, warn: Callable[[str], None]) 
     message = (
         "allow_bots sends the request's User-Agent, but an answer carries no user_agent "
         "verdict, which your plan does not include, so no crawler is let through. A "
-        "keyless client, or a free key past its trial, never gets one."
+        "keyless client, or a free key past its full answers for the day, never gets one."
     )
     if action == "raise":
         raise ValueError(f"internetdata: {message}")

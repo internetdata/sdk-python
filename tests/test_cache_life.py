@@ -1,5 +1,5 @@
-"""A spent trial's or a reached cap's answer ends with a renewed trial or a raised cap, so it
-is cached for a minute at most rather than for the client's TTL."""
+"""An answer past a free key's full answers or a reached cap ends with the next day's full
+answers or a raised cap, so it is cached for a minute at most rather than for the client's TTL."""
 
 from __future__ import annotations
 

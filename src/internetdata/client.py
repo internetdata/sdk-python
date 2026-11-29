@@ -116,8 +116,9 @@ T = TypeVar("T")
 class InternetData:
     """A client for the InternetData API.
 
-    No API key is needed to start: without one a lookup is on Unlimited, the free plan,
-    with no daily or monthly cap. A batch needs a paid plan, and the databases a key
+    No API key is needed to try it: without one a lookup answers the basics, up to a daily
+    allowance for the source address. A free key answers every field on its organization's
+    first lookups each UTC day, then the basics. A batch needs a paid plan, and the databases a key
     carrying the `db.download` scope. An absent or empty key sends no `Authorization`
     header at all rather than an empty one, and `oauth` needs no key at all.
 
@@ -345,10 +346,9 @@ class InternetData:
 
         Usage counts against the ALLOWANCE WINDOW on a paid plan - the anniversary of
         the subscription, not the calendar month and not the billing period - and on the
-        free plan it counts its trial, the lookups answered with every field. It is the
-        same number a lookup is gated on. It can
-        lag by a few seconds, because requests are counted in memory and flushed in
-        aggregate.
+        free plan it counts the lookups answered with every field, in the UTC day. It is
+        the same number a lookup is gated on. It can lag by a few seconds, because requests
+        are counted in memory and flushed in aggregate.
 
         Deliberately NOT cached: the whole point is what has been spent, and a cached
         answer is a wrong one within seconds of the next request.

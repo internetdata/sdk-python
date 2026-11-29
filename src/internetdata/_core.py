@@ -851,7 +851,7 @@ def retry_delay(err: InternetDataError, attempt: int, retries: float) -> float |
     return _BACKOFF_BASE * (2.0**attempt)
 
 
-# The longest a spent trial's or a reached cap's answer is cached, in seconds.
+# The longest an answer past a free key's full answers or a reached cap is cached, in seconds.
 REDUCED_TTL = 60.0
 
 
@@ -863,8 +863,8 @@ class Cache:
     shape. The lock is not optional, because the sync batch drives lookups from a thread
     pool and `TLRUCache` is not thread-safe.
 
-    A reduced answer, a spent trial's or a reached cap's, ends with a renewed trial or a
-    raised cap, so it stays a minute at most rather than the TTL. It is still cached, or a
+    A reduced answer, past a free key's full answers for the day or a reached cap, ends with
+    the next day's full answers or a raised cap, so it stays a minute at most rather than the TTL. It is still cached, or a
     busy process would send every repeat of an address to the API.
     """
 
