@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from ..models.asn_hosted_domains import AsnHostedDomains
     from ..models.asn_lookup_response_whois import AsnLookupResponseWhois
     from ..models.asn_prefix import AsnPrefix
+    from ..models.reverse_asn import ReverseAsn
 
 
 T = TypeVar("T", bound="AsnLookupResponse")
@@ -55,8 +56,10 @@ class AsnLookupResponse:
             answers.
         downstreams (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan or a free key's full
             answers.
-        hosted_domains (AsnHostedDomains | Unset): From ASN Hosted Domains: how many registered domains the AS hosts,
-            and the 10 most popular. Its database lists up to 1,000 an AS. On a paid plan or a free key's full answers.
+        reverse_asn (ReverseAsn | Unset): From Reverse ASN: how many registered domains the AS hosts, and the 10 most
+            popular. Its database lists up to 1,000 an AS. On a paid plan or a free key's full answers.
+        hosted_domains (AsnHostedDomains | Unset): The shape of the deprecated `hosted_domains`: the same as
+            `ReverseAsn`, the shape of the member that replaces it.
         cap_reached (bool | Unset): On every answer to a key, and on no other: `false` while the answer has every field,
             `true` once its organization's allowance is used and the answer has the basics: a free-plan key's full answers
             for the UTC day, or a paid key's quota or overage cap. A paid key's lookups answered past it are not billed, and
@@ -86,6 +89,7 @@ class AsnLookupResponse:
     peers: list[int] | Unset = UNSET
     num_downstreams: int | Unset = UNSET
     downstreams: list[int] | Unset = UNSET
+    reverse_asn: ReverseAsn | Unset = UNSET
     hosted_domains: AsnHostedDomains | Unset = UNSET
     cap_reached: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -150,6 +154,10 @@ class AsnLookupResponse:
         if not isinstance(self.downstreams, Unset):
             downstreams = self.downstreams
 
+        reverse_asn: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.reverse_asn, Unset):
+            reverse_asn = self.reverse_asn.to_dict()
+
         hosted_domains: dict[str, Any] | Unset = UNSET
         if not isinstance(self.hosted_domains, Unset):
             hosted_domains = self.hosted_domains.to_dict()
@@ -202,6 +210,8 @@ class AsnLookupResponse:
             field_dict["num_downstreams"] = num_downstreams
         if downstreams is not UNSET:
             field_dict["downstreams"] = downstreams
+        if reverse_asn is not UNSET:
+            field_dict["reverse_asn"] = reverse_asn
         if hosted_domains is not UNSET:
             field_dict["hosted_domains"] = hosted_domains
         if cap_reached is not UNSET:
@@ -214,6 +224,7 @@ class AsnLookupResponse:
         from ..models.asn_hosted_domains import AsnHostedDomains
         from ..models.asn_lookup_response_whois import AsnLookupResponseWhois
         from ..models.asn_prefix import AsnPrefix
+        from ..models.reverse_asn import ReverseAsn
 
         d = dict(src_dict)
         asn = d.pop("asn")
@@ -274,6 +285,13 @@ class AsnLookupResponse:
 
         downstreams = cast(list[int], d.pop("downstreams", UNSET))
 
+        _reverse_asn = d.pop("reverse_asn", UNSET)
+        reverse_asn: ReverseAsn | Unset
+        if isinstance(_reverse_asn, Unset):
+            reverse_asn = UNSET
+        else:
+            reverse_asn = ReverseAsn.from_dict(_reverse_asn)
+
         _hosted_domains = d.pop("hosted_domains", UNSET)
         hosted_domains: AsnHostedDomains | Unset
         if isinstance(_hosted_domains, Unset):
@@ -307,6 +325,7 @@ class AsnLookupResponse:
             peers=peers,
             num_downstreams=num_downstreams,
             downstreams=downstreams,
+            reverse_asn=reverse_asn,
             hosted_domains=hosted_domains,
             cap_reached=cap_reached,
         )

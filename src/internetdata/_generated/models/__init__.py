@@ -60,12 +60,16 @@ from .dns_mx_record import DnsMxRecord
 from .dns_ns_record import DnsNsRecord
 from .dns_resolver_detail import DnsResolverDetail
 from .domain_backlinks import DomainBacklinks
+from .domain_company import DomainCompany
 from .domain_dns import DomainDns
 from .domain_host import DomainHost
 from .domain_ip_range import DomainIpRange
 from .domain_ip_ranges import DomainIpRanges
 from .domain_lookup_response import DomainLookupResponse
 from .domain_redirects import DomainRedirects
+from .domain_reverse_ip import DomainReverseIp
+from .domain_reverse_mx import DomainReverseMx
+from .domain_reverse_ns import DomainReverseNs
 from .domain_web import DomainWeb
 from .domain_web_links import DomainWebLinks
 from .download import Download
@@ -91,6 +95,8 @@ from .oauth_metadata import OauthMetadata
 from .oauth_revoke_response_200 import OauthRevokeResponse200
 from .proxy_detail import ProxyDetail
 from .pubproxy_detail import PubproxyDetail
+from .reverse_asn import ReverseAsn
+from .reverse_ip import ReverseIp
 from .revoke_request import RevokeRequest
 from .rwhois import Rwhois
 from .satellite_detail import SatelliteDetail
@@ -163,12 +169,16 @@ __all__ = (
     "DnsNsRecord",
     "DnsResolverDetail",
     "DomainBacklinks",
+    "DomainCompany",
     "DomainDns",
     "DomainHost",
     "DomainIpRange",
     "DomainIpRanges",
     "DomainLookupResponse",
     "DomainRedirects",
+    "DomainReverseIp",
+    "DomainReverseMx",
+    "DomainReverseNs",
     "DomainWeb",
     "DomainWebLinks",
     "Download",
@@ -194,6 +204,8 @@ __all__ = (
     "OauthRevokeResponse200",
     "ProxyDetail",
     "PubproxyDetail",
+    "ReverseAsn",
+    "ReverseIp",
     "RevokeRequest",
     "Rwhois",
     "SatelliteDetail",

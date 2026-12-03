@@ -47,12 +47,16 @@ __all__ = [
     "DnsNsRecord",
     "DnsResolverDetail",
     "DomainBacklinks",
+    "DomainCompany",
     "DomainDns",
     "DomainHost",
     "DomainIpRange",
     "DomainIpRanges",
     "DomainRedirects",
     "DomainResult",
+    "DomainReverseIp",
+    "DomainReverseMx",
+    "DomainReverseNs",
     "DomainWeb",
     "DomainWebLinks",
     "Download",
@@ -72,6 +76,8 @@ __all__ = [
     "ProxyDetail",
     "PubproxyDetail",
     "Result",
+    "ReverseAsn",
+    "ReverseIp",
     "Rwhois",
     "SatelliteDetail",
     "SmtpDetail",
@@ -736,9 +742,21 @@ class Rwhois:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReverseIp:
+    """From Reverse IP: how many registered domains resolve to the address, and the 10 most
+    popular."""
+
+    total: int
+    #: Up to 10 of them, the most popular first; empty when none does.
+    domains: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class HostedDomains:
-    """From IP Hosted Domains: how many registered domains resolve to the address, and the
-    10 most popular."""
+    """Deprecated: `Result.hosted_domains` is served beside `Result.reverse_ip`, the same
+    answer, and goes in a later major. Use `ReverseIp`, which this type matches.
+
+    How many registered domains resolve to the address, and the 10 most popular."""
 
     total: int
     #: Up to 10 of them, the most popular first; empty when none does.
@@ -818,6 +836,8 @@ class Result:
     abuse: AbuseContact | None = field(default=None, metadata=_NEVER_NULL)
     whois: Whois | None = None
     rwhois: Rwhois | None = None
+    reverse_ip: ReverseIp | None = None
+    #: Deprecated: the same answer as `reverse_ip`, which replaces it; removed in a later major.
     hosted_domains: HostedDomains | None = None
 
     #: On every answer to a key: False while the answer has every field, True once its
@@ -862,9 +882,20 @@ class AsnPrefix:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReverseAsn:
+    """From Reverse ASN: how many registered domains the AS hosts, and the 10 most popular."""
+
+    total: int
+    #: Up to 10 of them, the most popular first; empty when none does.
+    domains: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AsnHostedDomains:
-    """From ASN Hosted Domains: how many registered domains the AS hosts, and the 10 most
-    popular."""
+    """Deprecated: `AsnResult.hosted_domains` is served beside `AsnResult.reverse_asn`, the
+    same answer, and goes in a later major. Use `ReverseAsn`, which this type matches.
+
+    How many registered domains the AS hosts, and the 10 most popular."""
 
     total: int
     #: Up to 10 of them, the most popular first; empty when none does.
@@ -905,6 +936,8 @@ class AsnResult:
     num_downstreams: int | None = None
     #: The AS numbers it provides transit to, ascending, up to 20000.
     downstreams: tuple[int, ...] | None = None
+    reverse_asn: ReverseAsn | None = None
+    #: Deprecated: the same answer as `reverse_asn`, which replaces it; removed in a later major.
     hosted_domains: AsnHostedDomains | None = None
     #: As `Result.cap_reached`.
     cap_reached: bool | None = None
@@ -995,15 +1028,65 @@ class DomainHost:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class CohostedDomains:
-    """From IP Hosted Domains: the other registered domains on the domain's first IPv4
-    address, how many and the 10 most popular."""
+class DomainReverseIp:
+    """From Reverse IP: the other registered domains on the domain's first IPv4 address,
+    how many and the 10 most popular."""
 
     #: The domain's first IPv4 address, empty where it has none.
     ip: str
     total: int
     #: Up to 10 of them, the most popular first, the domain itself left out.
     domains: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CohostedDomains:
+    """Deprecated: `DomainResult.cohosted_domains` is served beside `DomainResult.reverse_ip`,
+    the same answer, and goes in a later major. Use `DomainReverseIp`, which this type matches.
+
+    The other registered domains on the domain's first IPv4 address, how many and the 10
+    most popular."""
+
+    #: The domain's first IPv4 address, empty where it has none.
+    ip: str
+    total: int
+    #: Up to 10 of them, the most popular first, the domain itself left out.
+    domains: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DomainReverseNs:
+    """From Reverse NS: the registered domains using the domain as their nameserver, how many
+    and the 10 most popular."""
+
+    total: int
+    #: Up to 10 of them, the most popular first, the domain itself left out.
+    domains: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DomainReverseMx:
+    """From Reverse MX: the registered domains using the domain as their mail server, how
+    many and the 10 most popular."""
+
+    total: int
+    #: Up to 10 of them, the most popular first, the domain itself left out.
+    domains: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DomainCompany:
+    """The company IP Company names by the domain, else by its registrable domain: the same
+    company an address lookup shows for its addresses. Every member is `''` when none."""
+
+    #: The company, by the name most of its addresses carry; `''` when none.
+    name: str
+    #: Its domain, the registrable one when the domain looked up is a subdomain of it.
+    domain: str
+    #: What kind of organization: hosting, isp, business, education, government.
+    type: str
+    #: ISO 3166 country code, the one most of its addresses carry.
+    country: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1052,7 +1135,9 @@ class DomainResult:
     record types it has; on a paid one the records, the network announcing each address,
     the other domains on its first IPv4 address, the organization's IP ranges, whether it
     is a disposable email domain, its home page, and the domains whose home page redirects
-    or links to it. None is "not in your plan", as on `Result`."""
+    or links to it; also the domains naming it their nameserver (`reverse_ns`) or mail server
+    (`reverse_mx`), and the company IP Company names by it (`company`). None is "not in your
+    plan", as on `Result`."""
 
     domain: str
     is_registered: bool
@@ -1064,12 +1149,17 @@ class DomainResult:
     has_cname: bool
     dns: DomainDns | None = None
     hosting: tuple[DomainHost, ...] | None = None
+    reverse_ip: DomainReverseIp | None = None
+    #: Deprecated: the same answer as `reverse_ip`, which replaces it; removed in a later major.
     cohosted_domains: CohostedDomains | None = None
     ip_ranges: DomainIpRanges | None = None
     disposable: DisposableDetail | None = None
     web: DomainWeb | None = None
     redirects: DomainRedirects | None = None
     backlinks: DomainBacklinks | None = None
+    reverse_ns: DomainReverseNs | None = None
+    reverse_mx: DomainReverseMx | None = None
+    company: DomainCompany | None = None
     #: As `Result.cap_reached`.
     cap_reached: bool | None = None
     raw: dict[str, Any] = field(default_factory=dict)

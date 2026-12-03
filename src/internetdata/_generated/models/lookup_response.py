@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from ..models.location import Location
     from ..models.proxy_detail import ProxyDetail
     from ..models.pubproxy_detail import PubproxyDetail
+    from ..models.reverse_ip import ReverseIp
     from ..models.rwhois import Rwhois
     from ..models.satellite_detail import SatelliteDetail
     from ..models.smtp_detail import SmtpDetail
@@ -95,9 +96,10 @@ class LookupResponse:
             answers.
         rwhois (Rwhois | Unset): IP RWHOIS's most specific network covering the address. On a paid plan or a free key's
             full answers.
-        hosted_domains (HostedDomains | Unset): From IP Hosted Domains: how many registered domains resolve to the
-            address, and the 10 most popular. Its database lists up to 1,000 an address. On a paid plan or a free key's full
-            answers.
+        reverse_ip (ReverseIp | Unset): From Reverse IP: how many registered domains resolve to the address, and the 10
+            most popular. Its database lists up to 1,000 an address. On a paid plan or a free key's full answers.
+        hosted_domains (HostedDomains | Unset): The shape of the deprecated `hosted_domains`: the same as `ReverseIp`,
+            the shape of the member that replaces it.
         user_agent (UserAgentVerdict | Unset):
         cap_reached (bool | Unset): On every answer to a key, and on no other: `false` while the answer has every field,
             `true` once its organization's allowance is used and the answer has the basics: a free-plan key's full answers
@@ -149,6 +151,7 @@ class LookupResponse:
     abuse: AbuseContact | Unset = UNSET
     whois: Whois | Unset = UNSET
     rwhois: Rwhois | Unset = UNSET
+    reverse_ip: ReverseIp | Unset = UNSET
     hosted_domains: HostedDomains | Unset = UNSET
     user_agent: UserAgentVerdict | Unset = UNSET
     cap_reached: bool | Unset = UNSET
@@ -284,6 +287,10 @@ class LookupResponse:
         if not isinstance(self.rwhois, Unset):
             rwhois = self.rwhois.to_dict()
 
+        reverse_ip: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.reverse_ip, Unset):
+            reverse_ip = self.reverse_ip.to_dict()
+
         hosted_domains: dict[str, Any] | Unset = UNSET
         if not isinstance(self.hosted_domains, Unset):
             hosted_domains = self.hosted_domains.to_dict()
@@ -378,6 +385,8 @@ class LookupResponse:
             field_dict["whois"] = whois
         if rwhois is not UNSET:
             field_dict["rwhois"] = rwhois
+        if reverse_ip is not UNSET:
+            field_dict["reverse_ip"] = reverse_ip
         if hosted_domains is not UNSET:
             field_dict["hosted_domains"] = hosted_domains
         if user_agent is not UNSET:
@@ -401,6 +410,7 @@ class LookupResponse:
         from ..models.location import Location
         from ..models.proxy_detail import ProxyDetail
         from ..models.pubproxy_detail import PubproxyDetail
+        from ..models.reverse_ip import ReverseIp
         from ..models.rwhois import Rwhois
         from ..models.satellite_detail import SatelliteDetail
         from ..models.smtp_detail import SmtpDetail
@@ -595,6 +605,13 @@ class LookupResponse:
         else:
             rwhois = Rwhois.from_dict(_rwhois)
 
+        _reverse_ip = d.pop("reverse_ip", UNSET)
+        reverse_ip: ReverseIp | Unset
+        if isinstance(_reverse_ip, Unset):
+            reverse_ip = UNSET
+        else:
+            reverse_ip = ReverseIp.from_dict(_reverse_ip)
+
         _hosted_domains = d.pop("hosted_domains", UNSET)
         hosted_domains: HostedDomains | Unset
         if isinstance(_hosted_domains, Unset):
@@ -656,6 +673,7 @@ class LookupResponse:
             abuse=abuse,
             whois=whois,
             rwhois=rwhois,
+            reverse_ip=reverse_ip,
             hosted_domains=hosted_domains,
             user_agent=user_agent,
             cap_reached=cap_reached,

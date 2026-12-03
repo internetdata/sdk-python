@@ -13,12 +13,11 @@ T = TypeVar("T", bound="AsnHostedDomains")
 
 @_attrs_define
 class AsnHostedDomains:
-    """From ASN Hosted Domains: how many registered domains the AS hosts, and the 10 most popular. Its database lists up to
-    1,000 an AS. On a paid plan or a free key's full answers.
+    """The shape of the deprecated `hosted_domains`: the same as `ReverseAsn`, the shape of the member that replaces it.
 
-        Attributes:
-            total (int): How many registered domains resolve to an address the AS announces.
-            domains (list[str] | Unset): Up to 10 of them, the most popular first; `[]` when none does.
+    Attributes:
+        total (int): How many registered domains resolve to an address the AS announces.
+        domains (list[str] | Unset): Up to 10 of them, the most popular first; `[]` when none does.
     """
 
     total: int

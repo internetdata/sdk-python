@@ -12,10 +12,14 @@ if TYPE_CHECKING:
     from ..models.cohosted_domains import CohostedDomains
     from ..models.disposable_detail import DisposableDetail
     from ..models.domain_backlinks import DomainBacklinks
+    from ..models.domain_company import DomainCompany
     from ..models.domain_dns import DomainDns
     from ..models.domain_host import DomainHost
     from ..models.domain_ip_ranges import DomainIpRanges
     from ..models.domain_redirects import DomainRedirects
+    from ..models.domain_reverse_ip import DomainReverseIp
+    from ..models.domain_reverse_mx import DomainReverseMx
+    from ..models.domain_reverse_ns import DomainReverseNs
     from ..models.domain_web import DomainWeb
 
 
@@ -39,8 +43,16 @@ class DomainLookupResponse:
             answers.
         hosting (list[DomainHost] | Unset): The network announcing each address in `dns.a` and then `dns.aaaa`, from IP
             ASN; `[]` where it resolves to none. On a paid plan or a free key's full answers.
-        cohosted_domains (CohostedDomains | Unset): From IP Hosted Domains: the other registered domains on the domain's
-            first IPv4 address, how many and the 10 most popular. On a paid plan or a free key's full answers.
+        reverse_ip (DomainReverseIp | Unset): From Reverse IP: the other registered domains on the domain's first IPv4
+            address, how many and the 10 most popular. On a paid plan or a free key's full answers.
+        cohosted_domains (CohostedDomains | Unset): The shape of the deprecated `cohosted_domains`: the same as
+            `DomainReverseIp`, the shape of the member that replaces it.
+        reverse_ns (DomainReverseNs | Unset): From Reverse NS: the registered domains using the domain as their
+            nameserver, how many and the 10 most popular. On a paid plan or a free key's full answers.
+        reverse_mx (DomainReverseMx | Unset): From Reverse MX: the registered domains using the domain as their mail
+            server, how many and the 10 most popular. On a paid plan or a free key's full answers.
+        company (DomainCompany | Unset): The company IP Company names by the domain, else by its registrable domain: the
+            same company an address lookup shows for its addresses. On a paid plan or a free key's full answers.
         ip_ranges (DomainIpRanges | Unset): The organization's IP ranges, from Domain IP Ranges. On a paid plan or a
             free key's full answers.
         disposable (DisposableDetail | Unset):
@@ -66,7 +78,11 @@ class DomainLookupResponse:
     is_disposable: bool | Unset = UNSET
     dns: DomainDns | Unset = UNSET
     hosting: list[DomainHost] | Unset = UNSET
+    reverse_ip: DomainReverseIp | Unset = UNSET
     cohosted_domains: CohostedDomains | Unset = UNSET
+    reverse_ns: DomainReverseNs | Unset = UNSET
+    reverse_mx: DomainReverseMx | Unset = UNSET
+    company: DomainCompany | Unset = UNSET
     ip_ranges: DomainIpRanges | Unset = UNSET
     disposable: DisposableDetail | Unset = UNSET
     web: DomainWeb | Unset = UNSET
@@ -103,9 +119,25 @@ class DomainLookupResponse:
                 hosting_item = hosting_item_data.to_dict()
                 hosting.append(hosting_item)
 
+        reverse_ip: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.reverse_ip, Unset):
+            reverse_ip = self.reverse_ip.to_dict()
+
         cohosted_domains: dict[str, Any] | Unset = UNSET
         if not isinstance(self.cohosted_domains, Unset):
             cohosted_domains = self.cohosted_domains.to_dict()
+
+        reverse_ns: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.reverse_ns, Unset):
+            reverse_ns = self.reverse_ns.to_dict()
+
+        reverse_mx: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.reverse_mx, Unset):
+            reverse_mx = self.reverse_mx.to_dict()
+
+        company: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.company, Unset):
+            company = self.company.to_dict()
 
         ip_ranges: dict[str, Any] | Unset = UNSET
         if not isinstance(self.ip_ranges, Unset):
@@ -148,8 +180,16 @@ class DomainLookupResponse:
             field_dict["dns"] = dns
         if hosting is not UNSET:
             field_dict["hosting"] = hosting
+        if reverse_ip is not UNSET:
+            field_dict["reverse_ip"] = reverse_ip
         if cohosted_domains is not UNSET:
             field_dict["cohosted_domains"] = cohosted_domains
+        if reverse_ns is not UNSET:
+            field_dict["reverse_ns"] = reverse_ns
+        if reverse_mx is not UNSET:
+            field_dict["reverse_mx"] = reverse_mx
+        if company is not UNSET:
+            field_dict["company"] = company
         if ip_ranges is not UNSET:
             field_dict["ip_ranges"] = ip_ranges
         if disposable is not UNSET:
@@ -170,10 +210,14 @@ class DomainLookupResponse:
         from ..models.cohosted_domains import CohostedDomains
         from ..models.disposable_detail import DisposableDetail
         from ..models.domain_backlinks import DomainBacklinks
+        from ..models.domain_company import DomainCompany
         from ..models.domain_dns import DomainDns
         from ..models.domain_host import DomainHost
         from ..models.domain_ip_ranges import DomainIpRanges
         from ..models.domain_redirects import DomainRedirects
+        from ..models.domain_reverse_ip import DomainReverseIp
+        from ..models.domain_reverse_mx import DomainReverseMx
+        from ..models.domain_reverse_ns import DomainReverseNs
         from ..models.domain_web import DomainWeb
 
         d = dict(src_dict)
@@ -209,12 +253,40 @@ class DomainLookupResponse:
 
                 hosting.append(hosting_item)
 
+        _reverse_ip = d.pop("reverse_ip", UNSET)
+        reverse_ip: DomainReverseIp | Unset
+        if isinstance(_reverse_ip, Unset):
+            reverse_ip = UNSET
+        else:
+            reverse_ip = DomainReverseIp.from_dict(_reverse_ip)
+
         _cohosted_domains = d.pop("cohosted_domains", UNSET)
         cohosted_domains: CohostedDomains | Unset
         if isinstance(_cohosted_domains, Unset):
             cohosted_domains = UNSET
         else:
             cohosted_domains = CohostedDomains.from_dict(_cohosted_domains)
+
+        _reverse_ns = d.pop("reverse_ns", UNSET)
+        reverse_ns: DomainReverseNs | Unset
+        if isinstance(_reverse_ns, Unset):
+            reverse_ns = UNSET
+        else:
+            reverse_ns = DomainReverseNs.from_dict(_reverse_ns)
+
+        _reverse_mx = d.pop("reverse_mx", UNSET)
+        reverse_mx: DomainReverseMx | Unset
+        if isinstance(_reverse_mx, Unset):
+            reverse_mx = UNSET
+        else:
+            reverse_mx = DomainReverseMx.from_dict(_reverse_mx)
+
+        _company = d.pop("company", UNSET)
+        company: DomainCompany | Unset
+        if isinstance(_company, Unset):
+            company = UNSET
+        else:
+            company = DomainCompany.from_dict(_company)
 
         _ip_ranges = d.pop("ip_ranges", UNSET)
         ip_ranges: DomainIpRanges | Unset
@@ -264,7 +336,11 @@ class DomainLookupResponse:
             is_disposable=is_disposable,
             dns=dns,
             hosting=hosting,
+            reverse_ip=reverse_ip,
             cohosted_domains=cohosted_domains,
+            reverse_ns=reverse_ns,
+            reverse_mx=reverse_mx,
+            company=company,
             ip_ranges=ip_ranges,
             disposable=disposable,
             web=web,

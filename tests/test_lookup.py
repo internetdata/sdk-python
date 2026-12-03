@@ -688,6 +688,13 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
         answer("8.8.8.8", abuse={**PAID["abuse"], "validated": "yes"}),
     ),
     "hosted_domains.total a string": ("lookup", answer("8.8.8.8", hosted_domains={"total": "4"})),
+    "reverse_ip.total a string": ("lookup", answer("8.8.8.8", reverse_ip={"total": "4"})),
+    "reverse_ip without total": ("lookup", answer("8.8.8.8", reverse_ip={"domains": []})),
+    "reverse_ip.domains holding a number": (
+        "lookup",
+        answer("8.8.8.8", reverse_ip={"total": 1, "domains": [1]}),
+    ),
+    "reverse_ip an array": ("lookup", answer("8.8.8.8", reverse_ip=[])),
     "my_ip's ip null": ("my_ip", answer("8.8.8.8", ip=None)),
     "an AS's asn a string": ("lookup_asn", {**ASN, "asn": "9009"}),
     "an AS's prefix row missing a member": (
@@ -721,6 +728,42 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
     "a domain's cohosted_domains list null": (
         "lookup_domain",
         {**DOMAIN, "cohosted_domains": {**DOMAIN["cohosted_domains"], "domains": None}},
+    ),
+    "a domain's reverse_ip total a string": (
+        "lookup_domain",
+        {**DOMAIN, "reverse_ip": {**DOMAIN["reverse_ip"], "total": "3"}},
+    ),
+    "a domain's reverse_ip without its ip": (
+        "lookup_domain",
+        {**DOMAIN, "reverse_ip": {"total": 3, "domains": []}},
+    ),
+    "a domain's reverse_ip list null": (
+        "lookup_domain",
+        {**DOMAIN, "reverse_ip": {**DOMAIN["reverse_ip"], "domains": None}},
+    ),
+    "a domain's reverse_ns without domains": (
+        "lookup_domain",
+        {**DOMAIN, "reverse_ns": {"total": 0}},
+    ),
+    "a domain's reverse_ns total a string": (
+        "lookup_domain",
+        {**DOMAIN, "reverse_ns": {**DOMAIN["reverse_ns"], "total": "0"}},
+    ),
+    "a domain's reverse_mx without total": (
+        "lookup_domain",
+        {**DOMAIN, "reverse_mx": {"domains": []}},
+    ),
+    "a domain's reverse_mx holding a number": (
+        "lookup_domain",
+        {**DOMAIN, "reverse_mx": {"total": 1, "domains": [1]}},
+    ),
+    "a domain's company name a number": (
+        "lookup_domain",
+        {**DOMAIN, "company": {**DOMAIN["company"], "name": 1}},
+    ),
+    "a domain's company without its country": (
+        "lookup_domain",
+        {**DOMAIN, "company": {k: v for k, v in DOMAIN["company"].items() if k != "country"}},
     ),
     "a domain's web without links": (
         "lookup_domain",
@@ -762,6 +805,14 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
     "the AS hosted_domains without total": (
         "lookup_asn",
         {**ASN, "hosted_domains": {"domains": []}},
+    ),
+    "the AS reverse_asn without total": (
+        "lookup_asn",
+        {**ASN, "reverse_asn": {"domains": []}},
+    ),
+    "the AS reverse_asn total a string": (
+        "lookup_asn",
+        {**ASN, "reverse_asn": {**ASN["reverse_asn"], "total": "51759"}},
     ),
     "the entitlement's tier as a number": (
         "my_entitlement",
@@ -1158,7 +1209,9 @@ LOOKUP_MODELS = {
     "AbuseContact": "abuse_contact.AbuseContact",
     "Whois": "whois.Whois",
     "Rwhois": "rwhois.Rwhois",
+    "ReverseIp": "reverse_ip.ReverseIp",
     "HostedDomains": "hosted_domains.HostedDomains",
+    "ReverseAsn": "reverse_asn.ReverseAsn",
     "AsnResult": "asn_lookup_response.AsnLookupResponse",
     "AsnPrefix": "asn_prefix.AsnPrefix",
     "DomainResult": "domain_lookup_response.DomainLookupResponse",
@@ -1171,7 +1224,11 @@ LOOKUP_MODELS = {
     "DomainIpRange": "domain_ip_range.DomainIpRange",
     "DisposableDetail": "disposable_detail.DisposableDetail",
     "DomainHost": "domain_host.DomainHost",
+    "DomainReverseIp": "domain_reverse_ip.DomainReverseIp",
     "CohostedDomains": "cohosted_domains.CohostedDomains",
+    "DomainReverseNs": "domain_reverse_ns.DomainReverseNs",
+    "DomainReverseMx": "domain_reverse_mx.DomainReverseMx",
+    "DomainCompany": "domain_company.DomainCompany",
     "DomainWeb": "domain_web.DomainWeb",
     "DomainWebLinks": "domain_web_links.DomainWebLinks",
     "DomainRedirects": "domain_redirects.DomainRedirects",
