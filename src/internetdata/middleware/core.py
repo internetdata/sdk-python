@@ -72,7 +72,7 @@ _AGENTS_TTL = 60 * 60.0
 _AGENTS_MAX_ADDRESSES = 10_000
 
 # The most often one middleware logs a capped lookup, in seconds: it is the same on every
-# request until the allowance is back, so saying so once a minute is a signal and once per
+# request until the quota resets, so saying so once a minute is a signal and once per
 # request is an outage of its own.
 CAPPED_LOG_INTERVAL = 60.0
 
@@ -129,9 +129,9 @@ class Lookup:
 
 @dataclass(slots=True)
 class Options(Generic[Req]):
-    """How a middleware behaves. Everything is optional, though a server almost
-    certainly wants an api_key: without one a lookup answers the basics, and every lookup
-    shares the allowance and rate limit of the server's one address."""
+    """How a middleware behaves. Everything is optional, though a server wants an
+    `api_key`, a free one from https://app.internetdata.io: every lookup it makes counts
+    against its organization's quota."""
 
     #: An existing client to use. Prefer this if you already hold one: two clients mean
     #: two caches, and a cache is per instance because two keys can be on different
@@ -169,8 +169,8 @@ class Options(Generic[Req]):
     #: ``MAX_AGENTS_PER_ADDRESS`` crawler agents an hour: past those, the lookup sends none,
     #: and the request passes as a crawler only where the answer's ``bot.verified`` is true.
     #: Off by default, so the cache keeps one answer per address rather than one per agent.
-    #: Only a full answer carries the verdict: a keyless client, a free key past its full answers
-    #: for the day or a bogon peer never gets one, and lets nothing through.
+    #: Only a paid plan's answer carries the verdict: a free key's answer or a bogon peer
+    #: never gets one, and lets nothing through.
     allow_bots: bool = False
     _warned: set[str] = field(default_factory=set, repr=False)
 
@@ -275,7 +275,7 @@ class _Base(Generic[Req]):
         return Lookup(blocked=self._options.fail_closed, ip=ip, error=error)
 
     def _log_capped(self, ip: str) -> None:
-        """A capped lookup fails every request alike until the allowance is back, and a site
+        """A capped lookup fails every request alike until the quota resets, and a site
         that fails open would never see it, so it is logged at error level, at most once a
         minute for this middleware however many requests fail open."""
         now = self._timer()
@@ -286,8 +286,8 @@ class _Base(Generic[Req]):
             self._capped_logged = now
         _log.error(
             "internetdata: the lookup for %s failed with quota_exceeded: this organization's "
-            "lookups with every field are used up, so the answer has the basics only and "
-            "nothing is attached to the request.",
+            "quota is used, so the answer has the basics only and nothing is attached to "
+            "the request.",
             ip,
         )
 
@@ -509,7 +509,7 @@ def _report_unverified(action: MissingFieldAction, warn: Callable[[str], None]) 
     message = (
         "allow_bots sends the request's User-Agent, but an answer carries no user_agent "
         "verdict, which your plan does not include, so no crawler is let through. A "
-        "keyless client, or a free key past its full answers for the day, never gets one."
+        "free key never gets one."
     )
     if action == "raise":
         raise ValueError(f"internetdata: {message}")

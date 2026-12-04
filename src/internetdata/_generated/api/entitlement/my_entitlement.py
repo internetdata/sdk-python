@@ -67,7 +67,7 @@ def sync_detailed(
     """Plan and usage
 
      Answers what the presented key is, what plan is behind it, and what has
-    been spent against that plan's allowance in the current window.
+    been spent against that plan's quota in the current window.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -93,7 +93,7 @@ def sync(
     """Plan and usage
 
      Answers what the presented key is, what plan is behind it, and what has
-    been spent against that plan's allowance in the current window.
+    been spent against that plan's quota in the current window.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -115,7 +115,7 @@ async def asyncio_detailed(
     """Plan and usage
 
      Answers what the presented key is, what plan is behind it, and what has
-    been spent against that plan's allowance in the current window.
+    been spent against that plan's quota in the current window.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -139,7 +139,7 @@ async def asyncio(
     """Plan and usage
 
      Answers what the presented key is, what plan is behind it, and what has
-    been spent against that plan's allowance in the current window.
+    been spent against that plan's quota in the current window.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

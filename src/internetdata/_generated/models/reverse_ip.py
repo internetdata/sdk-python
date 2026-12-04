@@ -14,7 +14,7 @@ T = TypeVar("T", bound="ReverseIp")
 @_attrs_define
 class ReverseIp:
     """From Reverse IP: how many registered domains resolve to the address, and the 10 most popular. Its database lists up
-    to 1,000 an address. On a paid plan or a free key's full answers.
+    to 1,000 an address. On a paid plan.
 
         Attributes:
             total (int): How many registered domains resolve to the address.

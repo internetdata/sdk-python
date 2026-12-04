@@ -16,11 +16,10 @@ class Company:
     """Who uses the address, from IP Company.
 
     Attributes:
-        name (str): Who uses the address. On a paid plan or a free key's full answers.
+        name (str): Who uses the address. On a paid plan.
         domain (str): Their domain.
-        type_ (str | Unset): What kind of organization: hosting, isp, business, education, government. On a paid plan or
-            a free key's full answers.
-        country (str | Unset): ISO 3166 country code. On a paid plan or a free key's full answers.
+        type_ (str | Unset): What kind of organization: hosting, isp, business, education, government. On a paid plan.
+        country (str | Unset): ISO 3166 country code. On a paid plan.
     """
 
     name: str

@@ -94,13 +94,6 @@ def build_client(
 ) -> AuthenticatedClient:
     """The generated client, wired for one of ours.
 
-    Every generated endpoint function types `client` as `AuthenticatedClient` because
-    every operation lists a security scheme, but a keyless caller must send NO
-    `Authorization` header rather than an empty one: `Bearer ` with nothing after it is
-    a 401 that reads as a wrong key. The two classes are interchangeable where the
-    endpoints use them, so the keyless one is built as `Client` and the cast lives here
-    instead of at every call site.
-
     The transport is injected through `httpx_args` rather than with
     `set_httpx_client()`, which silently bypasses auth: the generated client only adds
     the `Authorization` header when it CONSTRUCTS the httpx client itself.
@@ -116,6 +109,12 @@ def build_client(
         httpx_args["transport"] = transport
     headers = {"User-Agent": user_agent()}
     if api_key is None:
+        # Every generated endpoint function types `client` as `AuthenticatedClient` because
+        # every operation lists a security scheme, but a client with no key must send NO
+        # `Authorization` header rather than an empty one: `Bearer ` with nothing after it
+        # is a 401 that reads as a wrong key. The two classes are interchangeable where the
+        # endpoints use them, so that one is built as `Client` and the cast lives here
+        # instead of at every call site.
         return cast(
             AuthenticatedClient,
             Client(
@@ -370,7 +369,7 @@ def chunked(ips: list[str], size: int) -> list[list[str]]:
 def entry_error(entry: dict[str, Any]) -> InternetDataError:
     """A per-entry failure inside a successful batch: the status the single lookup would
     have answered, and its message, with no headers at all - so a 429 here is a spent
-    allowance, which is the only kind the API puts in an entry."""
+    quota, which is the only kind the API puts in an entry."""
     return error_from_response(int(entry["status"]), httpx.Headers(), {"error": entry.get("error")})
 
 
@@ -868,16 +867,16 @@ A = TypeVar("A", Result, AsnResult, DomainResult)
 
 
 def raise_if_capped(answer: A) -> A:
-    """The answer, or `CappedAnswerError` carrying it when it has the basics because the
-    organization's allowance is used. Raised outside every retry loop, fresh or from the
-    cache, so a hit raises again and nothing sends a second request for it."""
+    """The answer, or `CappedAnswerError` carrying it when its `cap_reached` is true
+    (none does today). Raised outside every retry loop, fresh or from the cache, so a hit
+    raises again and nothing sends a second request for it."""
     if answer.cap_reached is True:
         raise CappedAnswerError(answer)
     return answer
 
 
 def raise_capped_entries(answers: dict[str, Result | InternetDataError]) -> None:
-    """Each batch entry that was answered with the basics becomes its `CappedAnswerError`,
+    """Each batch entry whose `cap_reached` is true becomes its `CappedAnswerError`,
     in place: the entry's value is the error, as a failing address's is, and the batch returns."""
     for ip, answer in answers.items():
         if isinstance(answer, Result) and answer.cap_reached is True:
@@ -892,10 +891,9 @@ class Cache:
     shape. The lock is not optional, because the sync batch drives lookups from a thread
     pool and `TLRUCache` is not thread-safe.
 
-    A capped answer, past a free key's full answers for the day or a paid key's quota or cap,
-    ends with the next day's full answers or a raised cap, so it stays a minute at most rather
-    than the TTL. It is still cached, or a busy process would send every repeat of an address
-    to the API, and each hit raises again.
+    A capped answer (none is served today) stays a minute at most rather than the TTL, so
+    whatever ends it reaches the caller soon. It is still cached, or a busy process would
+    send every repeat of an address to the API, and each hit raises again.
     """
 
     def __init__(

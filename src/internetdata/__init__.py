@@ -1,12 +1,15 @@
 """The official Python client library for the InternetData API.
 
+    import os
+
     from internetdata import InternetData
 
-    with InternetData() as client:
+    with InternetData(os.environ["INTERNETDATA_API_KEY"]) as client:
         print(client.lookup("146.70.116.130").asn.name)
 
-No API key is needed to start. See https://internetdata.io for the API, and the README
-for batching, caching and the licensed database downloads.
+Create a free API key in the console at https://app.internetdata.io. See
+https://internetdata.io for the API, and the README for batching, caching and the
+licensed database downloads.
 """
 
 from ._core import DEFAULT_BASE_URL

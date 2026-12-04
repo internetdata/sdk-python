@@ -31,8 +31,8 @@ ErrorKind = Literal[
 
 `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are NOT the same thing.
 A rate limit is the API protecting itself and carries `Retry-After`; retrying works. A
-spent quota carries no such header and retrying will not help until the window rolls
-over or the limit is raised. The header is the only thing that distinguishes them.
+spent quota carries no such header and retrying will not help until the quota resets (or
+a paid key's overage cap is raised). The header is the only thing that distinguishes them.
 """
 
 _RETRYABLE: frozenset[str] = frozenset({"rate_limited", "server_error", "network"})
@@ -76,17 +76,17 @@ class InternetDataError(Exception):
 ResultT = TypeVar("ResultT")
 
 #: What a capped answer's error says: no figure and no plan, since the answer is the same
-#: whatever the allowance was.
+#: whatever the quota was.
 CAPPED_MESSAGE = (
     "this organization's lookups with every field are used up; this answer has the basics"
 )
 
 
 class CappedAnswerError(InternetDataError, Generic[ResultT]):
-    """A lookup answered with the basics because the organization's allowance is used: a
-    free key's full answers for the UTC day, or a paid key's quota or overage cap. The API
-    keeps answering such a key, so without this an integration would run on without the
-    fields it was built on and nobody would notice.
+    """A lookup answered with `cap_reached` true, the basics only, in place of a `429` (none
+    is served today: a key past its organization's quota, or a paid key's overage cap, is
+    refused with a `429` and raised as `quota_exceeded`). Were one served, without this an
+    integration would run on without the fields it was built on and nobody would notice.
 
     Its `kind` is `quota_exceeded`, never retryable, with `status` 200. `result` is the
     answer itself, typed as the call's (`Result`, `AsnResult` or `DomainResult`), so a
@@ -175,7 +175,7 @@ def error_from_response(status: int, headers: httpx.Headers, body: Any) -> Inter
     retry_after = _parse_retry_after(headers.get("retry-after"))
 
     if status == 429:
-        # Present means transient, absent means an allowance is spent. Nothing else in
+        # Present means transient, absent means a quota is spent. Nothing else in
         # the response separates the two.
         if retry_after is None:
             return InternetDataError("quota_exceeded", message, status)

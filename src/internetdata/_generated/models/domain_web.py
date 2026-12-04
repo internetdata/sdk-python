@@ -15,15 +15,14 @@ T = TypeVar("T", bound="DomainWeb")
 
 @_attrs_define
 class DomainWeb:
-    """What our crawl last read of the domain's own home page, every member empty where it holds none. On a paid plan or a
-    free key's full answers.
+    """What our crawl last read of the domain's own home page, every member empty where it holds none. On a paid plan.
 
-        Attributes:
-            url (str): The URL of the home page read.
-            title (str): An English page's title.
-            description (str): An English page's description.
-            last_seen (str): The day it was last read, empty when the crawl holds no page.
-            links (DomainWebLinks): The external hosts the home page links to.
+    Attributes:
+        url (str): The URL of the home page read.
+        title (str): An English page's title.
+        description (str): An English page's description.
+        last_seen (str): The day it was last read, empty when the crawl holds no page.
+        links (DomainWebLinks): The external hosts the home page links to.
     """
 
     url: str

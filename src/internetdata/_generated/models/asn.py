@@ -22,7 +22,7 @@ class Asn:
         prefix (str): The announced prefix covering the address.
         country (str): The country its registry assigned it to.
         rpki_status (str): The announcement's RPKI status.
-        type_ (str | Unset): The kind of network it runs. On a paid plan or a free key's full answers.
+        type_ (str | Unset): The kind of network it runs. On a paid plan.
     """
 
     asn: int

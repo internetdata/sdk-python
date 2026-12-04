@@ -11,7 +11,7 @@ T = TypeVar("T", bound="Whois")
 
 @_attrs_define
 class Whois:
-    """IP Whois's most specific record covering the address. On a paid plan or a free key's full answers.
+    """IP Whois's most specific record covering the address. On a paid plan.
 
     Attributes:
         id (str): Network name of the most specific record covering the address.

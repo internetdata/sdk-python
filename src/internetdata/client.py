@@ -118,11 +118,11 @@ T = TypeVar("T")
 class InternetData:
     """A client for the InternetData API.
 
-    No API key is needed to try it: without one a lookup answers the basics, up to a daily
-    allowance for the source address. A free key answers every field on its organization's
-    first lookups each UTC day, then the basics. A batch needs a paid plan, and the databases a key
-    carrying the `db.download` scope. An absent or empty key sends no `Authorization`
-    header at all rather than an empty one, and `oauth` needs no key at all.
+    `api_key` is your API key: create a free one in the console at https://app.internetdata.io.
+    A free key answers the basics on its organization's quota, then each lookup raises
+    `quota_exceeded` until the quota resets; the Data plan answers every field
+    (https://internetdata.io/pricing). A batch needs a paid plan, and the databases a key
+    carrying the `db.download` scope.
 
     The cache is per instance, so an answer is never shared between two clients holding
     different API keys and therefore entitled to different fields.
@@ -216,9 +216,9 @@ class InternetData:
         address is it. The empty string sends none. An answer to one is cached apart from
         the address's plain answer and from another agent's, and a bogon carries none.
 
-        An answer with the basics only, because the organization's lookups with every field are
-        used up (`cap_reached` true), raises `CappedAnswerError` carrying it as its `result`,
-        never retried, fresh or from the cache.
+        An answer whose `cap_reached` is true (none does today) raises `CappedAnswerError`
+        with it as its `result`, never retried, fresh or from the cache. A spent quota is a
+        `429` without `Retry-After`, raised as `quota_exceeded` and never retried.
         """
         return raise_if_capped(self._answer(ip, user_agent, retries, timeout))
 
@@ -286,8 +286,8 @@ class InternetData:
         """What every database says about one autonomous system, by its number.
 
         Sent as given, and refused by the API as `bad_request` when it cannot read it. Not
-        cached: the cache holds addresses. An answer with the basics only (`cap_reached` true)
-        raises `CappedAnswerError`, as `lookup` does.
+        cached: the cache holds addresses. An answer whose `cap_reached` is true raises
+        `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
 
@@ -304,7 +304,7 @@ class InternetData:
 
         Sent as given, and refused by the API as `bad_request` when it cannot read it; an
         internationalized name is answered under its punycode spelling. Not cached: the
-        cache holds addresses. An answer with the basics only (`cap_reached` true) raises
+        cache holds addresses. An answer whose `cap_reached` is true raises
         `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
@@ -324,8 +324,8 @@ class InternetData:
     ) -> Result:
         """What every database says about the address this client is calling from.
 
-        The same answer `lookup` would give for that address, at the same cost against
-        your allowance. The address is the one our edge observed, so a call made through
+        The same answer `lookup` would give for that address, counted against your
+        organization's quota the same way. The address is the one our edge observed, so a call made through
         a proxy or a VPN reports the exit it left through - usually the point of asking.
 
         Deliberately NOT cached. The cache is keyed by address, and which address this
@@ -356,14 +356,11 @@ class InternetData:
         and means something quite different: one is which address you are calling FROM,
         the other is what the key you are calling WITH may spend.
 
-        Unlike a lookup there is no useful unauthenticated answer, so a client built
-        without a key gets an unauthorized error rather than a partial one.
-
-        Usage counts against the ALLOWANCE WINDOW on a paid plan - the anniversary of
-        the subscription, not the calendar month and not the billing period - and on the
-        free plan it counts the lookups answered with every field, in the UTC day. It is
-        the same number a lookup is gated on. It can lag by a few seconds, because requests
-        are counted in memory and flushed in aggregate.
+        Usage counts against the organization's quota, from `window_start` to `window_end`:
+        the same number a lookup is gated on. `hard_limit` is where answers stop (on the
+        free plan, the quota); None means never, the normal state of a paid plan with no
+        overage cap, which is not the same as zero. It can lag by a few seconds, because
+        requests are counted in memory and flushed in aggregate.
 
         Deliberately NOT cached: the whole point is what has been spent, and a cached
         answer is a wrong one within seconds of the next request.
@@ -397,9 +394,9 @@ class InternetData:
         line two lists up. An address that fails carries its error as its value, so one
         bad entry cannot lose the rest of the answers: the API reports a per-entry
         failure with the status the single lookup would have answered, and a chunk that
-        fails as a whole marks every address in it. The batch endpoint needs a paid plan:
-        without a key every address in a request of two or more carries an
-        `unauthorized` error, and a free-plan key's request of two or more a
+        fails as a whole marks every address in it, a chunk refused with a spent quota (a
+        `429` without `Retry-After`) as `quota_exceeded`, never retried. The batch endpoint
+        needs a paid plan: a free-plan key's request of two or more addresses is a
         `bad_request` (HTTP 402). A request of one address is answered as its lookup
         would be.
 
@@ -412,8 +409,8 @@ class InternetData:
         `user_agent`, an address left out or given the empty string sending none. A chunk
         sends them only when one of its addresses has one.
 
-        An entry answered with the basics only (`cap_reached` true) is a `CappedAnswerError`
-        carrying it as its `result`, fresh or from the cache, and the batch returns.
+        An entry whose `cap_reached` is true (none does today) is a `CappedAnswerError`
+        with it as its `result`, fresh or from the cache, and the batch returns.
         """
         check_concurrency(concurrency)
         check_timeout(timeout)
@@ -767,9 +764,9 @@ class OauthApi:
     machine can be handed one of their API keys instead of asking them to paste it, or
     through a browser redirect with the authorization code flow.
 
-    No request here carries this client's API key, and none needs one: build the client
-    with no key to sign in, then a second one with the key the sign-in hands over. The
-    `client_id` is your registered one, issued on request from support@internetdata.io.
+    No request here carries this client's API key. Sign in with one client, then build the
+    one you look up with from the key the sign-in hands over. The `client_id` is your
+    registered one, issued on request from support@internetdata.io.
 
     Every request here goes to the apex of the API host, where InternetData's authorization
     server is: `https://internetdata.io` for `https://api.internetdata.io`, and

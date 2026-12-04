@@ -12,7 +12,7 @@ T = TypeVar("T", bound="DomainReverseIp")
 @_attrs_define
 class DomainReverseIp:
     """From Reverse IP: the other registered domains on the domain's first IPv4 address, how many and the 10 most popular.
-    On a paid plan or a free key's full answers.
+    On a paid plan.
 
         Attributes:
             ip (str): The domain's first IPv4 address, `''` where it has none.

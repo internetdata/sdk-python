@@ -17,12 +17,14 @@ Requires Python 3.11 or newer. Type hints are included, and the package ships `p
 
 ## Usage
 
-**No API key needed to try it.** A lookup with no key answers the basics: `location`, `asn`, the hostname, and the bogon, Tor, relay and anycast flags. A source address has a daily allowance of them, then the call fails with `quota_exceeded` until the next UTC day, which a free key answers past. A free key answers more: every field on your organization's first lookups each UTC day, then the basics, which [raise `CappedAnswerError`](#a-capped-answer) with the answer in it. `company` and `abuse` are not in the basics: an address's company and its abuse contact are a free key's full answers' or a paid plan's.
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup raises `quota_exceeded` until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```python
+import os
+
 from internetdata import InternetData
 
-client = InternetData()
+client = InternetData(os.environ["INTERNETDATA_API_KEY"])
 
 result = client.lookup("146.70.116.130")
 print(result.location.country)    # 'AT'
@@ -33,25 +35,21 @@ print(result.is_tor)              # False
 The client holds an HTTP connection pool, so use it as a context manager, or call `client.close()` when you are done with it:
 
 ```python
-with InternetData() as client:
+with InternetData(os.environ["INTERNETDATA_API_KEY"]) as client:
     print(client.lookup("146.70.116.130").asn.name)
 ```
 
-### With an API key
+### On the Data plan
 
-A paid plan answers every field: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the company and its abuse contact, the Whois records and more. Its quotas differ only in how many lookups they include. A free key answers every field on your organization's first lookups each UTC day, then the basics, as a [`CappedAnswerError`](#a-capped-answer). Create a key in the [console](https://app.internetdata.io), then pass it in:
+The Data plan answers every field: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the company and its abuse contact, the WHOIS records and more, at the volume you need ([pricing](https://internetdata.io/pricing)). The same call and the same key, with more in the answer:
 
 ```python
-import os
-
-client = InternetData(os.environ["INTERNETDATA_API_KEY"])
-
 result = client.lookup("146.70.116.130")
-print(result.is_vpn)              # True, on a paid plan
-print(result.vpn.provider)        # 'mullvad', on a paid plan
-print(result.location.city)       # 'Vienna', on a paid plan
-print(result.company.name)        # who uses the address, on a paid plan
-print(result.bot.agents)          # ('Googlebot',) for a crawler's address, on a paid plan
+print(result.is_vpn)              # True
+print(result.vpn.provider)        # 'mullvad'
+print(result.location.city)       # 'Vienna'
+print(result.company.name)        # who uses the address
+print(result.bot.agents)          # ('Googlebot',) for a crawler's address
 ```
 
 ### Async
@@ -60,10 +58,12 @@ Everything above works the same way under asyncio, with `AsyncInternetData`:
 
 ```python
 import asyncio
+import os
+
 from internetdata import AsyncInternetData
 
 async def main():
-    async with AsyncInternetData() as client:
+    async with AsyncInternetData(os.environ["INTERNETDATA_API_KEY"]) as client:
         result = await client.lookup("146.70.116.130")
         print(result.asn.name)   # 'M247 Europe SRL'
 
@@ -77,7 +77,7 @@ result = client.my_ip()
 print(result.ip)   # the address we saw this call come from
 ```
 
-Same answer `lookup` would give for that address, and the same cost against your allowance. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
+Same answer `lookup` would give for that address, and it counts against your organization's quota the same way. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
 
 ### Your plan and usage
 
@@ -86,10 +86,10 @@ acct = client.my_entitlement()
 print(acct.plan.key)          # data_4
 print(acct.plan.name)         # Data, the name to show
 print(acct.usage.requests)    # 580
-print(acct.usage.window_end)  # when the allowance resets, or the UTC day ends on the free plan
+print(acct.usage.window_end)  # when the quota resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period; on the free plan it counts the lookups answered with every field, in the UTC day. It is the same number a lookup is gated on. `hard_limit` is `None` on an uncapped plan, which is not the same as zero.
+Usage counts against your organization's quota, from `window_start` to `window_end`: the same number a lookup is gated on. `hard_limit` is where answers stop (on the free plan, the quota); `None` means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
 
 Both are on the async client too: `await client.my_ip()` and `await client.my_entitlement()`.
 
@@ -107,7 +107,7 @@ for ip, result in results.items():
     print(f"{ip}: {result.is_vpn}")
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address answered with the basics because your organization's lookups with every field are used up is that entry's [`CappedAnswerError`](#a-capped-answer), and its `result` holds the basics.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. A chunk the API refuses with a spent quota (a `429` without `Retry-After`) is not retried: each address in it carries `quota_exceeded`. An entry whose `cap_reached` is true (none is today) is that entry's [`CappedAnswerError`](#a-capped-answer), and its `result` holds the answer.
 
 How many chunks are in flight at once, how many times a failed chunk is retried and how long each request may take are configurable per call:
 
@@ -117,7 +117,7 @@ results = client.lookup_batch(many_ips, concurrency=4, retries=4, timeout=30)
 
 ### Is that crawler who it says it is?
 
-Pass the `User-Agent` the visitor sent, and on a paid plan the answer's `user_agent` says which client it names and whether this address is it: `verified` when its operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. A batch takes a map from address to agent, and an address with none sends none. An answer without a key, or a free key's once its full answers for the day are used, never carries `user_agent`.
+Pass the `User-Agent` the visitor sent, and on a paid plan the answer's `user_agent` says which client it names and whether this address is it: `verified` when its operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. A batch takes a map from address to agent, and an address with none sends none. A free key's answer never carries `user_agent`.
 
 ```python
 result = client.lookup("66.249.66.1", user_agent=request_user_agent)
@@ -137,7 +137,7 @@ An answer for an address and an agent is cached apart from the address's plain a
 Answers are cached by default, so repeat lookups of the same address are free:
 
 ```python
-client = InternetData()
+client = InternetData(os.environ["INTERNETDATA_API_KEY"])
 
 result = client.lookup("146.70.116.130")
 print(result.asn.name)    # API request
@@ -153,7 +153,7 @@ client = InternetData(cache_max_size=50_000, cache_ttl=6 * 60 * 60)
 client_no_cache = InternetData(cache=False)
 ```
 
-A capped answer is cached for a minute at most, so full answers returning, or a raised cap, reach you within a minute. Each lookup it answers raises again, from the cache, and sends no request.
+A capped answer (none is served today) is cached for a minute at most. Each lookup it answers raises again, from the cache, and sends no request.
 
 ### Private and reserved addresses
 
@@ -220,11 +220,11 @@ result = client.lookup("146.70.116.130", timeout=2)
 
 **Changed in 2.2.0:** a timeout of 0 or less, NaN or a string used to be accepted, and failed every call.
 
-Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`: a lookup with no key whose source address has used its allowance for the UTC day, or a refusal from something in between, such as a proxy. The library retries rate limits for you, but not `quota_exceeded`, and nothing else you sent either.
+Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`: your organization's quota is spent (or a paid key's overage cap is reached), and that lasts until the quota resets, or it is a refusal from something in between, such as a proxy. The library retries rate limits for you, but never `quota_exceeded`, and nothing else you sent either.
 
 #### A capped answer
 
-A key whose organization has used up its lookups with every field (a free key's for the UTC day, a paid key's quota or overage cap) is still answered, with the basics and `cap_reached` true. The library raises that as a `quota_exceeded` rather than hand you an answer that has quietly lost the fields your code was built on: a `CappedAnswerError`, which is an `InternetDataError` with `retryable` false and status 200. Its `result` is the answer the API served, so a program that can carry on with the basics reads them there:
+The API answers a spent quota with a `429`, raised as `quota_exceeded`. An answer whose `cap_reached` is true (none does today) raises `CappedAnswerError`, kind `quota_exceeded`, with the answer as its `result`, so an integration never runs on without the fields it was built on. It is an `InternetDataError` with `retryable` false and status 200:
 
 ```python
 from internetdata import CappedAnswerError
@@ -232,13 +232,12 @@ from internetdata import CappedAnswerError
 try:
     result = client.lookup("146.70.116.130")
 except CappedAnswerError as err:
-    result = err.result   # the basics, with cap_reached True
-    print(err.message)    # this organization's lookups with every field are used up; this answer has the basics
+    result = err.result   # the answer the API served
 ```
 
-`lookup`, `my_ip`, `lookup_asn` and `lookup_domain` raise it, on both clients, whether the answer is fresh or comes from the cache, and no client option turns it off. In a batch it is that entry's value, and the batch still returns. A private address and a lookup with no key never raise it.
+`lookup`, `my_ip`, `lookup_asn` and `lookup_domain` raise it, on both clients, whether the answer is fresh or comes from the cache, and no client option turns it off. In a batch it is that entry's value, and the batch still returns. A private address never raises it.
 
-**Changed in 3.0.0:** a capped answer used to be returned with `cap_reached` or `trial_expired` true. `trial_expired` is gone from every answer.
+**Changed in 3.0.0:** a capped answer used to be returned with `cap_reached` true, rather than raised.
 
 ### Database downloads
 
@@ -391,7 +390,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Fields your plan does not include
 
-The basics, which a lookup with no key answers, leave out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, included), the city and region, the kind of network the AS runs (`asn.type`), the company and the abuse contact (`company`, `abuse`), the Whois records and the reverse IP domains (`reverse_ip`; `hosted_domains` is its deprecated twin, served beside it until a later major). Every one is `None` when the answer leaves it out, which means "not in your plan" rather than "checked, and no", inside `location` and `asn` too: never `False`, `""` or an empty object. `result.raw` is the answer as served, if you need to tell a member the API sent as `false` from one it left out. A key's answer carries `cap_reached`, false while the answer has every field, and [a capped answer](#a-capped-answer) raises.
+A free key's answers, the basics, leave out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, included), the city and region, the kind of network the AS runs (`asn.type`), the company and the abuse contact (`company`, `abuse`), the Whois records and the reverse IP domains (`reverse_ip`; `hosted_domains` is its deprecated twin, served beside it until a later major). Every one is `None` when the answer leaves it out, which means "not in your plan" rather than "checked, and no", inside `location` and `asn` too: never `False`, `""` or an empty object. `result.raw` is the answer as served, if you need to tell a member the API sent as `false` from one it left out. A key's answer carries `cap_reached`, false on every answer today: a key past its organization's quota, or a paid key's overage cap, is refused with a `429` rather than answered, and [a capped answer](#a-capped-answer) raises.
 
 ```python
 result.flagged("is_hosting")   # False rather than None on a plan without it

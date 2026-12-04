@@ -29,41 +29,34 @@ class AsnLookupResponse:
         registry (str): The registry that allocated it.
         allocated (str): When.
         domain (str): Its operator's domain.
-        type_ (str | Unset): The kind of network it runs. On a paid plan or a free key's full answers.
-        num_ips (int | Unset): IPv4 addresses it announces. On a paid plan or a free key's full answers.
-        num_prefixes4 (int | Unset): IPv4 prefixes it announces. On a paid plan or a free key's full answers.
-        num_prefixes6 (int | Unset): IPv6 prefixes it announces. On a paid plan or a free key's full answers.
-        rpki_valid (int | Unset): Its announcements RPKI calls valid. On a paid plan or a free key's full answers.
-        rpki_invalid (int | Unset): Invalid. On a paid plan or a free key's full answers.
-        rpki_not_found (int | Unset): With no RPKI record. On a paid plan or a free key's full answers.
+        type_ (str | Unset): The kind of network it runs. On a paid plan.
+        num_ips (int | Unset): IPv4 addresses it announces. On a paid plan.
+        num_prefixes4 (int | Unset): IPv4 prefixes it announces. On a paid plan.
+        num_prefixes6 (int | Unset): IPv6 prefixes it announces. On a paid plan.
+        rpki_valid (int | Unset): Its announcements RPKI calls valid. On a paid plan.
+        rpki_invalid (int | Unset): Invalid. On a paid plan.
+        rpki_not_found (int | Unset): With no RPKI record. On a paid plan.
         whois (AsnLookupResponseWhois | Unset): Its ASN Whois record, every column, empty where the registry states
-            nothing. On a paid plan or a free key's full answers.
-        prefixes (list[AsnPrefix] | Unset): What it announces, IPv4 then IPv6, up to 20000 a family. On a paid plan or a
-            free key's full answers.
+            nothing. On a paid plan.
+        prefixes (list[AsnPrefix] | Unset): What it announces, IPv4 then IPv6, up to 20000 a family. On a paid plan.
         rank (int | Unset): Its rank in ASN Extended, by customer cone, 1 the largest; `0` for an AS seen in no AS path.
-            On a paid plan or a free key's full answers.
+            On a paid plan.
         tier1 (bool | Unset): Whether it is one of the transit-free networks at the top of the hierarchy, which get
-            transit from no one and peer with each other. On a paid plan or a free key's full answers.
-        num_upstreams (int | Unset): How many AS numbers it gets transit from. On a paid plan or a free key's full
-            answers.
-        upstreams (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan or a free key's full
-            answers.
-        num_peers (int | Unset): How many AS numbers it exchanges its own and its customers' routes with. On a paid plan
-            or a free key's full answers.
-        peers (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan or a free key's full
-            answers.
-        num_downstreams (int | Unset): How many AS numbers it provides transit to. On a paid plan or a free key's full
-            answers.
-        downstreams (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan or a free key's full
-            answers.
+            transit from no one and peer with each other. On a paid plan.
+        num_upstreams (int | Unset): How many AS numbers it gets transit from. On a paid plan.
+        upstreams (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan.
+        num_peers (int | Unset): How many AS numbers it exchanges its own and its customers' routes with. On a paid
+            plan.
+        peers (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan.
+        num_downstreams (int | Unset): How many AS numbers it provides transit to. On a paid plan.
+        downstreams (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan.
         reverse_asn (ReverseAsn | Unset): From Reverse ASN: how many registered domains the AS hosts, and the 10 most
-            popular. Its database lists up to 1,000 an AS. On a paid plan or a free key's full answers.
+            popular. Its database lists up to 1,000 an AS. On a paid plan.
         hosted_domains (AsnHostedDomains | Unset): The shape of the deprecated `hosted_domains`: the same as
             `ReverseAsn`, the shape of the member that replaces it.
-        cap_reached (bool | Unset): On every answer to a key, and on no other: `false` while the answer has every field,
-            `true` once its organization's allowance is used and the answer has the basics: a free-plan key's full answers
-            for the UTC day, or a paid key's quota or overage cap. A paid key's lookups answered past it are not billed, and
-            raising or removing the cap in Billing turns it `false` again.
+        cap_reached (bool | Unset): On every answer, `false`: a key past its organization's quota, or a paid key's
+            overage cap, is refused with a `429` rather than answered (since 2026-12-04), and the member stays for the
+            clients that read it.
     """
 
     asn: int

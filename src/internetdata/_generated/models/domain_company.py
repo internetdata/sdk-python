@@ -12,7 +12,7 @@ T = TypeVar("T", bound="DomainCompany")
 @_attrs_define
 class DomainCompany:
     """The company IP Company names by the domain, else by its registrable domain: the same company an address lookup shows
-    for its addresses. On a paid plan or a free key's full answers.
+    for its addresses. On a paid plan.
 
         Attributes:
             name (str): The company, by the name most of its addresses carry in IP Company; `''` when IP Company names none

@@ -17,16 +17,15 @@ class EntitlementUsage:
         requests (int): Requests counted in the current window. The same number the lookup
             API gates on, and it can lag by a few seconds.
         quota (int): What the plan includes. Zero on a plan that includes none.
-        hard_limit (int | None): Where full answers stop: past it, a paid key is answered with
-            the basics and `cap_reached: true`, uncharged, until the
-            window ends or the cap is raised. `null` means never, which is the
-            normal state of an uncapped paid plan and is not the same as zero.
+        hard_limit (int | None): Where the plan's answers stop: past it, a key is refused with a
+            `429` without `Retry-After`, uncharged, until the window ends or
+            the cap is raised. On the free plan it is the quota. `null` means
+            never, which is the
+            normal state of a paid plan with no overage cap and is not the same as zero.
             Above the quota and below this, requests are served and billed as
             overage.
-        window_start (datetime.datetime): When the current allowance period began. On the free plan, the
-            start of the UTC day.
-        window_end (datetime.datetime): When the allowance next resets. On the free plan, the start of the
-            next UTC day.
+        window_start (datetime.datetime): When the current quota's window began.
+        window_end (datetime.datetime): When the quota next resets.
     """
 
     requests: int

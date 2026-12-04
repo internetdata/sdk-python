@@ -673,8 +673,7 @@ class Location:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Asn:
     """The network announcing the address, from IP ASN, on every answer: `asn` is 0 where
-    none does. `type` is a paid plan's and a free key's full answers': an answer without it, as the
-    basics are, reads None."""
+    none does. `type` is a paid plan's: an answer without it, as a free key's is, reads None."""
 
     asn: int
     name: str
@@ -690,8 +689,8 @@ class Asn:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Company:
-    """Who uses the address, from IP Company, on a paid plan's answer and a free key's full
-    answers. An answer without it reads None on `Result.company`."""
+    """Who uses the address, from IP Company, on a paid plan's answer. An answer without it
+    reads None on `Result.company`."""
 
     name: str
     domain: str
@@ -701,8 +700,8 @@ class Company:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AbuseContact:
-    """Where to report abuse from the address, from IP Abuse Contact, on a paid plan's answer
-    and a free key's full answers. An answer without it reads None on `Result.abuse`."""
+    """Where to report abuse from the address, from IP Abuse Contact, on a paid plan's answer.
+    An answer without it reads None on `Result.abuse`."""
 
     email: str
     name: str | None = None
@@ -778,9 +777,9 @@ class Result:
     out, as the basics do, never False, "" or an empty object. `raw` holds the members the
     answer carried.
 
-    An answer with every field is a lookup that returns. One with `cap_reached` true, the basics
-    a key past its organization's allowance gets, raises `CappedAnswerError` instead, carrying
-    this type as its `result`.
+    An answer with `cap_reached` true (none is served today: a key past its organization's
+    quota is refused with a `429`, raised as `quota_exceeded`) raises `CappedAnswerError`
+    instead, carrying this type as its `result`.
 
     A detail object that is present but empty (every field `None`, Web IP's an empty
     tuple) means the flag above it is false.
@@ -800,8 +799,8 @@ class Result:
     is_hosting: bool | None = None
     is_cdn: bool | None = None
     is_anycast: bool
-    #: `is_carrier` to `is_bittorrent`, and `is_bot` below, are on a paid plan or a free key's full
-    #: answers. An answer without one, as the basics are, reads None here.
+    #: `is_carrier` to `is_bittorrent`, and `is_bot` below, are on a paid plan. An answer
+    #: without one, as a free key's is, reads None here.
     is_carrier: bool | None = field(default=None, metadata=_NEVER_NULL)
     is_satellite: bool | None = field(default=None, metadata=_NEVER_NULL)
     is_ssh: bool | None = field(default=None, metadata=_NEVER_NULL)
@@ -829,8 +828,7 @@ class Result:
 
     location: Location
     asn: Asn
-    #: `company` and `abuse` are on a paid plan or a free key's full answers. An answer without
-    #: one reads None here.
+    #: `company` and `abuse` are on a paid plan. An answer without one reads None here.
     company: Company | None = field(default=None, metadata=_NEVER_NULL)
     hostname: str
     abuse: AbuseContact | None = field(default=None, metadata=_NEVER_NULL)
@@ -840,16 +838,16 @@ class Result:
     #: Deprecated: the same answer as `reverse_ip`, which replaces it; removed in a later major.
     hosted_domains: HostedDomains | None = None
 
-    #: On every answer to a key: False while the answer has every field, True once its
-    #: organization's allowance is used and the answer has the basics (a free key's full answers
-    #: for the UTC day, a paid key's quota or overage cap). True raises `CappedAnswerError`
-    #: from the call, with this answer as its `result`. None on an answer without a key.
+    #: On every answer, false: a key past its organization's quota, or a paid key's overage
+    #: cap, is refused with a `429` rather than answered, and the member stays for the clients
+    #: that read it. True would raise `CappedAnswerError` from the call, with this answer as
+    #: its `result`. None where the answer lacks it.
     cap_reached: bool | None = None
 
     #: Whether an automated client, a crawler, a monitor, a scanner or a webhook sender, uses
-    #: the address. On a paid plan or a free key's full answers.
+    #: the address. On a paid plan.
     is_bot: bool | None = field(default=None, metadata=_NEVER_NULL)
-    #: Whose bot it is, on a paid plan's answers (and a free key's full answers): empty when `is_bot` is
+    #: Whose bot it is, on a paid plan's answers: empty when `is_bot` is
     #: false, None where your plan does not include it.
     bot: BotDetail | None = None
     #: On a paid plan's answer to a lookup that sent a user agent: whose bot it names, and
@@ -1188,8 +1186,9 @@ class EntitlementPlan:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class EntitlementUsage:
-    """What the allowance window has spent, on the free plan the UTC day: `hard_limit` is None
-    where no cap stops the lookups past `quota`."""
+    """What the organization's quota has spent, from `window_start` to `window_end`:
+    `hard_limit` is where answers stop (on the free plan, the quota), None where no overage
+    cap stops them past `quota`, which is not the same as zero."""
 
     requests: int
     quota: int

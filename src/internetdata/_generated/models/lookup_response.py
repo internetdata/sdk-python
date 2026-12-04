@@ -49,31 +49,25 @@ class LookupResponse:
         location (Location): Where the address is.
         asn (Asn): The network announcing the address, from IP ASN.
         hostname (str): The name the address's reverse DNS (PTR) record points to in IP RDNS, empty when it has none.
-        is_vpn (bool | Unset): In VPN IP: a VPN service's server. On a paid plan or a free key's full answers.
-        is_resproxy (bool | Unset): In Residential Proxy IP's 90-day window: a residential proxy exit. On a paid plan or
-            a free key's full answers.
-        is_dcproxy (bool | Unset): In Datacenter Proxy IP's 90-day window. On a paid plan or a free key's full answers.
-        is_mobproxy (bool | Unset): In Mobile Proxy IP's 90-day window. On a paid plan or a free key's full answers.
+        is_vpn (bool | Unset): In VPN IP: a VPN service's server. On a paid plan.
+        is_resproxy (bool | Unset): In Residential Proxy IP's 90-day window: a residential proxy exit. On a paid plan.
+        is_dcproxy (bool | Unset): In Datacenter Proxy IP's 90-day window. On a paid plan.
+        is_mobproxy (bool | Unset): In Mobile Proxy IP's 90-day window. On a paid plan.
         is_pubproxy (bool | Unset): In Public Proxy IP: a public proxy listens here, or its traffic left from here. On a
-            paid plan or a free key's full answers.
-        is_hosting (bool | Unset): In Hosting IP: a hosting or cloud network. On a paid plan or a free key's full
-            answers.
-        is_cdn (bool | Unset): In CDN IP: a content delivery network. On a paid plan or a free key's full answers.
+            paid plan.
+        is_hosting (bool | Unset): In Hosting IP: a hosting or cloud network. On a paid plan.
+        is_cdn (bool | Unset): In CDN IP: a content delivery network. On a paid plan.
         is_bot (bool | Unset): In Bot IP: an automated client's address, such as a search engine's or an AI company's
             crawler, an uptime monitor, an internet scanner or a webhook sender. `bot` says whose, what it does and whether
-            its operator vouches for the address. On a paid plan or a free key's full answers.
-        is_carrier (bool | Unset): In Carrier IP: a mobile carrier's address space. On a paid plan or a free key's full
-            answers.
-        is_satellite (bool | Unset): In Satellite IP: a satellite operator's address space. On a paid plan or a free
-            key's full answers.
-        is_ssh (bool | Unset): In SSH IP: an SSH server answered here. On a paid plan or a free key's full answers.
-        is_smtp (bool | Unset): In SMTP IP: a mail server answered here. On a paid plan or a free key's full answers.
-        is_web (bool | Unset): In Web IP: a web server answered here on port 80 or 443. On a paid plan or a free key's
-            full answers.
-        is_dns_resolver (bool | Unset): In DNS Resolver IP: an open DNS resolver answered here. On a paid plan or a free
-            key's full answers.
+            its operator vouches for the address. On a paid plan.
+        is_carrier (bool | Unset): In Carrier IP: a mobile carrier's address space. On a paid plan.
+        is_satellite (bool | Unset): In Satellite IP: a satellite operator's address space. On a paid plan.
+        is_ssh (bool | Unset): In SSH IP: an SSH server answered here. On a paid plan.
+        is_smtp (bool | Unset): In SMTP IP: a mail server answered here. On a paid plan.
+        is_web (bool | Unset): In Web IP: a web server answered here on port 80 or 443. On a paid plan.
+        is_dns_resolver (bool | Unset): In DNS Resolver IP: an open DNS resolver answered here. On a paid plan.
         is_bittorrent (bool | Unset): In BitTorrent IP: a BitTorrent client was seen here in the last 90 days. On a paid
-            plan or a free key's full answers.
+            plan.
         vpn (ClassDetail | Unset):
         resproxy (ProxyDetail | Unset):
         dcproxy (ProxyDetail | Unset):
@@ -87,24 +81,21 @@ class LookupResponse:
         ssh (SshDetail | Unset):
         smtp (SmtpDetail | Unset):
         web (list[WebDetail] | Unset): A row per port that answered, lowest first; `[]` when `is_web` is false. On a
-            paid plan or a free key's full answers.
+            paid plan.
         dns_resolver (DnsResolverDetail | Unset):
         bittorrent (BitTorrentDetail | Unset):
         company (Company | Unset): Who uses the address, from IP Company.
         abuse (AbuseContact | Unset): Where to report abuse, from IP Abuse Contact.
-        whois (Whois | Unset): IP Whois's most specific record covering the address. On a paid plan or a free key's full
-            answers.
-        rwhois (Rwhois | Unset): IP RWHOIS's most specific network covering the address. On a paid plan or a free key's
-            full answers.
+        whois (Whois | Unset): IP Whois's most specific record covering the address. On a paid plan.
+        rwhois (Rwhois | Unset): IP RWHOIS's most specific network covering the address. On a paid plan.
         reverse_ip (ReverseIp | Unset): From Reverse IP: how many registered domains resolve to the address, and the 10
-            most popular. Its database lists up to 1,000 an address. On a paid plan or a free key's full answers.
+            most popular. Its database lists up to 1,000 an address. On a paid plan.
         hosted_domains (HostedDomains | Unset): The shape of the deprecated `hosted_domains`: the same as `ReverseIp`,
             the shape of the member that replaces it.
         user_agent (UserAgentVerdict | Unset):
-        cap_reached (bool | Unset): On every answer to a key, and on no other: `false` while the answer has every field,
-            `true` once its organization's allowance is used and the answer has the basics: a free-plan key's full answers
-            for the UTC day, or a paid key's quota or overage cap. A paid key's lookups answered past it are not billed, and
-            raising or removing the cap in Billing turns it `false` again.
+        cap_reached (bool | Unset): On every answer, `false`: a key past its organization's quota, or a paid key's
+            overage cap, is refused with a `429` rather than answered (since 2026-12-04), and the member stays for the
+            clients that read it.
     """
 
     ip: str

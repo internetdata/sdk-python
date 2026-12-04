@@ -38,34 +38,31 @@ class DomainLookupResponse:
         has_mx (bool): MX records.
         has_ns (bool): NS records.
         has_cname (bool): A CNAME record.
-        is_disposable (bool | Unset): In Disposable Domain. On a paid plan or a free key's full answers.
-        dns (DomainDns | Unset): Its records in Domain DNS, up to 100 a type. On a paid plan or a free key's full
-            answers.
+        is_disposable (bool | Unset): In Disposable Domain. On a paid plan.
+        dns (DomainDns | Unset): Its records in Domain DNS, up to 100 a type. On a paid plan.
         hosting (list[DomainHost] | Unset): The network announcing each address in `dns.a` and then `dns.aaaa`, from IP
-            ASN; `[]` where it resolves to none. On a paid plan or a free key's full answers.
+            ASN; `[]` where it resolves to none. On a paid plan.
         reverse_ip (DomainReverseIp | Unset): From Reverse IP: the other registered domains on the domain's first IPv4
-            address, how many and the 10 most popular. On a paid plan or a free key's full answers.
+            address, how many and the 10 most popular. On a paid plan.
         cohosted_domains (CohostedDomains | Unset): The shape of the deprecated `cohosted_domains`: the same as
             `DomainReverseIp`, the shape of the member that replaces it.
         reverse_ns (DomainReverseNs | Unset): From Reverse NS: the registered domains using the domain as their
-            nameserver, how many and the 10 most popular. On a paid plan or a free key's full answers.
+            nameserver, how many and the 10 most popular. On a paid plan.
         reverse_mx (DomainReverseMx | Unset): From Reverse MX: the registered domains using the domain as their mail
-            server, how many and the 10 most popular. On a paid plan or a free key's full answers.
+            server, how many and the 10 most popular. On a paid plan.
         company (DomainCompany | Unset): The company IP Company names by the domain, else by its registrable domain: the
-            same company an address lookup shows for its addresses. On a paid plan or a free key's full answers.
-        ip_ranges (DomainIpRanges | Unset): The organization's IP ranges, from Domain IP Ranges. On a paid plan or a
-            free key's full answers.
+            same company an address lookup shows for its addresses. On a paid plan.
+        ip_ranges (DomainIpRanges | Unset): The organization's IP ranges, from Domain IP Ranges. On a paid plan.
         disposable (DisposableDetail | Unset):
         web (DomainWeb | Unset): What our crawl last read of the domain's own home page, every member empty where it
-            holds none. On a paid plan or a free key's full answers.
+            holds none. On a paid plan.
         redirects (DomainRedirects | Unset): The registered domains whose home page redirects to this one, how many and
-            the 10 most popular. On a paid plan or a free key's full answers.
+            the 10 most popular. On a paid plan.
         backlinks (DomainBacklinks | Unset): The registered domains whose home page links to this one, how many and the
-            10 most popular. On a paid plan or a free key's full answers.
-        cap_reached (bool | Unset): On every answer to a key, and on no other: `false` while the answer has every field,
-            `true` once its organization's allowance is used and the answer has the basics: a free-plan key's full answers
-            for the UTC day, or a paid key's quota or overage cap. A paid key's lookups answered past it are not billed, and
-            raising or removing the cap in Billing turns it `false` again.
+            10 most popular. On a paid plan.
+        cap_reached (bool | Unset): On every answer, `false`: a key past its organization's quota, or a paid key's
+            overage cap, is refused with a `429` rather than answered (since 2026-12-04), and the member stays for the
+            clients that read it.
     """
 
     domain: str

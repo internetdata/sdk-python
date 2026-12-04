@@ -14,7 +14,7 @@ T = TypeVar("T", bound="ReverseAsn")
 @_attrs_define
 class ReverseAsn:
     """From Reverse ASN: how many registered domains the AS hosts, and the 10 most popular. Its database lists up to 1,000
-    an AS. On a paid plan or a free key's full answers.
+    an AS. On a paid plan.
 
         Attributes:
             total (int): How many registered domains resolve to an address the AS announces.

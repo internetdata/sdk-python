@@ -11,12 +11,11 @@ T = TypeVar("T", bound="DomainRedirects")
 
 @_attrs_define
 class DomainRedirects:
-    """The registered domains whose home page redirects to this one, how many and the 10 most popular. On a paid plan or a
-    free key's full answers.
+    """The registered domains whose home page redirects to this one, how many and the 10 most popular. On a paid plan.
 
-        Attributes:
-            total (int): How many registered domains have a home page that redirects to this domain.
-            domains (list[str]): Up to 10 of them, the most popular first; `[]` when none does.
+    Attributes:
+        total (int): How many registered domains have a home page that redirects to this domain.
+        domains (list[str]): Up to 10 of them, the most popular first; `[]` when none does.
     """
 
     total: int

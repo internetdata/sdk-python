@@ -17,8 +17,7 @@ class EntitlementPlan:
     Attributes:
         key (str): The plan the organization is on, as an identifier that is never
             renamed or reused: `free` for the free plan, or a paid plan's key.
-            Compare against it and show `name`. On `free`, usage counts the UTC
-            day's lookups answered with every field. The Data plan is a key
+            Compare against it and show `name`. The Data plan is a key
             per quota (`data_1`, `data_2` and on), each named Data.
              Example: data_4.
         name (str): The plan's name, as the site and console show it: `Free` for

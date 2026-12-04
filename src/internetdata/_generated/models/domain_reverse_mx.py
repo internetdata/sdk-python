@@ -12,7 +12,7 @@ T = TypeVar("T", bound="DomainReverseMx")
 @_attrs_define
 class DomainReverseMx:
     """From Reverse MX: the registered domains using the domain as their mail server, how many and the 10 most popular. On
-    a paid plan or a free key's full answers.
+    a paid plan.
 
         Attributes:
             total (int): How many other registered domains name this one in their own MX records.

@@ -12,7 +12,7 @@ T = TypeVar("T", bound="DomainReverseNs")
 @_attrs_define
 class DomainReverseNs:
     """From Reverse NS: the registered domains using the domain as their nameserver, how many and the 10 most popular. On a
-    paid plan or a free key's full answers.
+    paid plan.
 
         Attributes:
             total (int): How many other registered domains name this one in their own NS records.
