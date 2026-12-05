@@ -55,13 +55,23 @@ from internetdata._generated.models.entitlement_plan_tier import (
     EntitlementPlanTier as WireEntitlementPlanTier,
 )
 from internetdata.bogon import bogon_result
-from internetdata.models import AbuseContact, Asn, Company, _wire_required, to_result
+from internetdata.models import (
+    AbuseContact,
+    Asn,
+    Company,
+    IspproxyDetail,
+    _wire_required,
+    to_result,
+)
 
 # Enough addresses for seven chunks of the batch endpoint's 1000, so a concurrency bound
 # has something to bound: one request per chunk, and only the chunks overlap.
 ADDRESSES = [f"9.{1 + n // 65536}.{n // 256 % 256}.{n % 256}" for n in range(6001)]
 
 PAID: dict[str, Any] = next(c for c in TESTDATA["lookup"] if c["name"] == "paid-services")["body"]
+EVERY_DETAIL: dict[str, Any] = next(
+    c for c in TESTDATA["lookup"] if c["name"] == "paid-every-detail"
+)["body"]
 ASN: dict[str, Any] = next(c for c in TESTDATA["lookup"] if c["name"] == "asn-paid-answer")["body"]
 DOMAIN: dict[str, Any] = next(c for c in TESTDATA["lookup"] if c["name"] == "domain-paid-answer")[
     "body"
@@ -660,6 +670,25 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
             },
         },
     ),
+    "ispproxy null": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "ispproxy": None}),
+    "ispproxy a list": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "ispproxy": []}),
+    "ispproxy a string": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "ispproxy": "x"}),
+    "an ISP proxy's confidence a number": (
+        "lookup",
+        {
+            **EVERY_DETAIL,
+            "ip": "8.8.8.8",
+            "ispproxy": {**EVERY_DETAIL["ispproxy"], "confidence": 1},
+        },
+    ),
+    "an ISP proxy's provider a number": (
+        "lookup",
+        {
+            **EVERY_DETAIL,
+            "ip": "8.8.8.8",
+            "ispproxy": {**EVERY_DETAIL["ispproxy"], "provider": 1},
+        },
+    ),
     "web an object": ("lookup", {**PAID, "ip": "8.8.8.8", "web": {}}),
     "a web row empty": ("lookup", {**PAID, "ip": "8.8.8.8", "web": [{}]}),
     "a bittorrent client a number": (
@@ -833,7 +862,7 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
-# The eight flags the free plan's answer leaves out, as a paid one's carries them: a present one of
+# The flags the free plan's answer leaves out, as a paid one's carries them: a present one of
 # the wrong type is still the server's failure, whatever it is, a null included (the spec allows
 # none).
 MALFORMED.update(
@@ -928,7 +957,7 @@ def test_an_answer_without_a_flag_it_may_leave_out_reads_it_absent_in_a_lookup_a
     make_client: ClientFactory, flag: str
 ) -> None:
     body = answer("8.8.8.8")
-    assert flag not in body, "the free plan's answer leaves the eight out"
+    assert flag not in body, "the free plan's answer leaves them out"
 
     for result in _read_both_ways(make_client, body):
         assert getattr(result, flag) is None, "absent, never false"
@@ -1009,7 +1038,7 @@ def test_a_company_and_an_abuse_served_empty_are_refused_for_the_members_they_mu
 
 
 def test_every_member_an_answer_may_leave_out_is_optional_and_a_null_is_refused() -> None:
-    """The eleven read None when absent: typed optional with a default of None, so a type built
+    """Each of these reads None when absent: typed optional with a default of None, so a type built
     by hand names none of them, and marked so that a present null is still refused."""
     hints = typing.get_type_hints(Result)
     members = {f.name: f for f in dataclasses.fields(Result)}
@@ -1017,7 +1046,8 @@ def test_every_member_an_answer_may_leave_out_is_optional_and_a_null_is_refused(
         assert hints[flag] == bool | None, flag
     assert hints["company"] == Company | None
     assert hints["abuse"] == AbuseContact | None
-    for name in (*LEFT_OUT_FLAGS, *LEFT_OUT_OBJECTS):
+    assert hints["ispproxy"] == IspproxyDetail | None
+    for name in (*LEFT_OUT_FLAGS, *LEFT_OUT_OBJECTS, "ispproxy"):
         assert members[name].default is None, name
         assert members[name].metadata.get("never_null") is True, name
         assert not _wire_required(members[name]), name
@@ -1029,27 +1059,30 @@ def test_every_member_an_answer_may_leave_out_is_optional_and_a_null_is_refused(
 
 
 def test_a_bogon_carries_every_member_an_answer_may_leave_out() -> None:
-    """The bogon is the widest shape, so none of the eleven reads absent there."""
+    """The bogon is the widest shape, so none of these reads absent there."""
     bogon = bogon_result("10.0.0.1")
     for flag in LEFT_OUT_FLAGS:
         assert getattr(bogon, flag) is False, flag
     assert bogon.company == Company(name="", domain="", type="", country="")
     assert bogon.abuse is not None and bogon.abuse.email == ""
     assert bogon.asn.type == ""
+    assert bogon.ispproxy == IspproxyDetail()
 
 
 def test_a_result_and_an_asn_built_by_hand_need_none_of_the_members_added_since_2_17() -> None:
-    """`is_bot`, `bot` and `user_agent` are new, and the AS's `country` and `rpki_status`
-    became required in the spec: building either type by hand without them still builds."""
+    """`is_bot`, `bot`, `user_agent`, `is_ispproxy` and `ispproxy` are new, and the AS's `country`
+    and `rpki_status` became required in the spec: building either type by hand without them
+    still builds."""
     asn = Asn(asn=0, name="", domain="", type="", prefix="")
     assert (asn.country, asn.rpki_status) == (None, None)
     bogon = bogon_result("10.0.0.1")
-    added = {"is_bot", "bot", "user_agent"}
+    added = {"is_bot", "bot", "user_agent", "is_ispproxy", "ispproxy"}
     kept = {
         f.name: getattr(bogon, f.name) for f in dataclasses.fields(Result) if f.name not in added
     }
     built = Result(**kept)
     assert (built.is_bot, built.bot, built.user_agent) == (None, None, None)
+    assert (built.is_ispproxy, built.ispproxy) == (None, None)
 
 
 @pytest.mark.parametrize("case", list(MALFORMED.values()), ids=list(MALFORMED))
@@ -1107,6 +1140,35 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
         "lookup",
         answer("8.8.8.8", is_new=True),
         lambda result: result.raw["is_new"] is True,
+    ),
+    "an ISP proxy served in full": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8"},
+        lambda result: (
+            result.is_ispproxy is True
+            and result.ispproxy
+            == IspproxyDetail(
+                provider="proxyco",
+                provider_name="ProxyCo",
+                first_seen="2026-09-05",
+                last_seen="2026-11-20",
+                confidence="medium",
+            )
+        ),
+    ),
+    "an ISP proxy's confidence the API adds later": (
+        "lookup",
+        {
+            **EVERY_DETAIL,
+            "ip": "8.8.8.8",
+            "ispproxy": {**EVERY_DETAIL["ispproxy"], "confidence": "certain"},
+        },
+        lambda result: result.ispproxy.confidence == "certain",
+    ),
+    "an empty ISP proxy under a false flag": (
+        "lookup",
+        {**PAID, "ip": "8.8.8.8", "is_ispproxy": False, "ispproxy": {}},
+        lambda result: result.is_ispproxy is False and result.ispproxy == IspproxyDetail(),
     ),
     "an expiring key": (
         "my_entitlement",
@@ -1202,6 +1264,7 @@ LOOKUP_MODELS = {
     "DnsResolverDetail": "dns_resolver_detail.DnsResolverDetail",
     "BitTorrentDetail": "bit_torrent_detail.BitTorrentDetail",
     "BotDetail": "bot_detail.BotDetail",
+    "IspproxyDetail": "ispproxy_detail.IspproxyDetail",
     "UserAgentVerdict": "user_agent_verdict.UserAgentVerdict",
     "Location": "location.Location",
     "Asn": "asn.Asn",
@@ -1307,6 +1370,22 @@ def _with_day(day: str) -> dict[str, tuple[str, dict[str, Any]]]:
         "bittorrent.last_seen": (
             "lookup",
             {**PAID, "ip": "8.8.8.8", "bittorrent": {**PAID["bittorrent"], "last_seen": day}},
+        ),
+        "ispproxy.first_seen": (
+            "lookup",
+            {
+                **EVERY_DETAIL,
+                "ip": "8.8.8.8",
+                "ispproxy": {**EVERY_DETAIL["ispproxy"], "first_seen": day},
+            },
+        ),
+        "ispproxy.last_seen": (
+            "lookup",
+            {
+                **EVERY_DETAIL,
+                "ip": "8.8.8.8",
+                "ispproxy": {**EVERY_DETAIL["ispproxy"], "last_seen": day},
+            },
         ),
         "prefixes[0].first_seen": (
             "lookup_asn",

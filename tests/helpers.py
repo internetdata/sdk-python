@@ -42,6 +42,7 @@ LEFT_OUT_FLAGS = (
     "is_web",
     "is_dns_resolver",
     "is_bittorrent",
+    "is_ispproxy",
 )
 
 # The objects an answer may leave out the same way: None, never an empty object.

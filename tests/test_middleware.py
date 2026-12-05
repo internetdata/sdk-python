@@ -149,6 +149,46 @@ def test_a_bot_condition_blocks_a_bot_and_passes_an_address_that_is_none() -> No
     assert lookup is not None and lookup.blocked is False
 
 
+def test_an_isp_proxy_condition_blocks_a_served_true_and_is_a_plan_gap_on_a_free_answer() -> None:
+    """`is_ispproxy` and `ispproxy` are a paid answer's, as `is_dcproxy` is: a served true
+    blocks, a served false passes, and the free answer, which carries neither, passes with the
+    plan gap named once."""
+    isp = ANSWERS["paid-every-detail"]
+    blocking = _core(client=_serving(isp), block_condition={"is_ispproxy": True})
+    lookup = blocking.evaluate(Req(ip=isp["ip"]))
+    assert lookup is not None and lookup.blocked is True
+    assert lookup.result is not None and lookup.result.is_ispproxy is True
+
+    by_confidence = _core(
+        client=_serving(isp), block_condition={"ispproxy": {"confidence": ["high", "medium"]}}
+    )
+    lookup = by_confidence.evaluate(Req(ip=isp["ip"]))
+    assert lookup is not None and lookup.blocked is True
+
+    served_false = _core(client=_serving(PAID), block_condition={"is_ispproxy": True})
+    lookup = served_false.evaluate(Req())
+    assert lookup is not None and lookup.blocked is False
+
+    warnings: list[str] = []
+    free = _core(
+        client=_serving(FREE), block_condition={"is_ispproxy": True}, on_warn=warnings.append
+    )
+    lookup = free.evaluate(Req())
+    assert lookup is not None and lookup.blocked is False
+    assert lookup.result is not None and lookup.result.is_ispproxy is None
+    assert [message.split(",")[0] for message in warnings] == ["block_condition names is_ispproxy"]
+
+    by_object: list[str] = []
+    gap = _core(
+        client=_serving(FREE),
+        block_condition={"ispproxy": {"confidence": "high"}},
+        on_warn=by_object.append,
+    )
+    lookup = gap.evaluate(Req())
+    assert lookup is not None and lookup.blocked is False
+    assert [message.split(",")[0] for message in by_object] == ["block_condition names ispproxy"]
+
+
 def test_skip_claims_the_request() -> None:
     core = _core(client=_serving(FREE), skip=lambda _: True)
     assert core.evaluate(Req()) is None

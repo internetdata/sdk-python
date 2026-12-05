@@ -461,6 +461,7 @@ Flag = Literal[
     "is_dns_resolver",
     "is_bittorrent",
     "is_bot",
+    "is_ispproxy",
 ]
 
 EntitlementPlanTier = Literal["free", "starter", "scale", "max"]
@@ -492,6 +493,26 @@ class ProxyDetail:
     hits: int | None = None
     hits_days_pct: int | None = None
     providers_num: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class IspproxyDetail:
+    """A row of ISP Proxy IP: a proxy server in a datacenter, on address space an internet
+    service provider registers or announces, listed in the last 90 days. Empty (every field
+    `None`) when `is_ispproxy` is false.
+
+    `provider` is empty where the address is unattributed. `confidence` is `high` where a
+    proxy service is known to sell or run the address, `medium` where it runs as a proxy
+    server whose seller is not known, `low` where it shares a leased block with such
+    addresses; one the API adds after this release comes back as the string served. Unlike
+    `ProxyDetail` there are no hit counts.
+    """
+
+    provider: str | None = None
+    provider_name: str | None = None
+    first_seen: str | None = field(default=None, metadata=_DAY)
+    last_seen: str | None = field(default=None, metadata=_DAY)
+    confidence: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -773,9 +794,9 @@ class Result:
     None on a plan without it.
 
     `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`,
-    `is_bittorrent`, `asn.type`, `company` and `abuse` read None on an answer that leaves them
-    out, as the basics do, never False, "" or an empty object. `raw` holds the members the
-    answer carried.
+    `is_bittorrent`, `is_ispproxy`, `ispproxy`, `asn.type`, `company` and `abuse` read None on
+    an answer that leaves them out, as the basics do, never False, "" or an empty object. `raw`
+    holds the members the answer carried.
 
     An answer with `cap_reached` true (none is served today: a key past its organization's
     quota is refused with a `429`, raised as `quota_exceeded`) raises `CappedAnswerError`
@@ -853,6 +874,14 @@ class Result:
     #: On a paid plan's answer to a lookup that sent a user agent: whose bot it names, and
     #: whether this address is it. None when no agent was sent or the plan lacks it.
     user_agent: UserAgentVerdict | None = None
+
+    #: Whether the address is an ISP proxy: a proxy server in a datacenter, on address space an
+    #: internet service provider registers or announces. On a paid plan; None on an answer
+    #: without it, as a free key's is.
+    is_ispproxy: bool | None = field(default=None, metadata=_NEVER_NULL)
+    #: The ISP proxy's row, on a paid plan's answers: empty when `is_ispproxy` is false, None
+    #: where your plan does not include it.
+    ispproxy: IspproxyDetail | None = field(default=None, metadata=_NEVER_NULL)
 
     raw: dict[str, Any] = field(default_factory=dict)
 

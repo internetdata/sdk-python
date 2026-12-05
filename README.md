@@ -52,6 +52,8 @@ print(result.company.name)        # who uses the address
 print(result.bot.agents)          # ('Googlebot',) for a crawler's address
 ```
 
+`is_ispproxy` and `ispproxy` are the Data plan's too: an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy (`is_dcproxy`). `ispproxy` names the proxy network where one is known and how sure we are (`confidence`: `high`, `medium` or `low`), and is empty when `is_ispproxy` is false.
+
 ### Async
 
 Everything above works the same way under asyncio, with `AsyncInternetData`:
@@ -396,6 +398,7 @@ A free key's answers, the basics, leave out the VPN, proxy, hosting, CDN, bot, c
 result.flagged("is_hosting")   # False rather than None on a plan without it
 result.is_hosting is None      # True in the basics: not in your plan
 result.is_bot is None          # True in the basics, which leave it out
+result.is_ispproxy is None     # True in the basics, which leave it out
 result.asn.type is None        # True in the basics, which leave it out
 result.company is None         # True in the basics, which leave `company` out
 result.abuse is None           # True in the basics, which leave `abuse` out
