@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.2.0 - 2026-12-05
+
+### Features
+
+- Read whether an address is an ISP proxy: is_ispproxy and ispproxy ([`1cd5c6e`](https://github.com/internetdata/sdk-python/commit/1cd5c6e89dab969c12d6d95f001968260dcc1938))
+
+### Fixes
+
+- Docs: a free key answers the basics on its quota, and examples pass a key ([`0609c8c`](https://github.com/internetdata/sdk-python/commit/0609c8c544ff4174b21c203cb55f078047b1aadc))
+
 ## 3.1.0 - 2026-12-03
 
 ### Features
