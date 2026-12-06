@@ -56,8 +56,8 @@ class LookupResponse:
         is_mobproxy (bool | Unset): In Mobile Proxy IP's 90-day window. On a paid plan.
         is_ispproxy (bool | Unset): In ISP Proxy IP's 90-day window: a proxy server in a datacenter, on address space an
             internet service provider registers or announces. On a paid plan.
-        is_pubproxy (bool | Unset): In Public Proxy IP: a public proxy listens here, or its traffic left from here. On a
-            paid plan.
+        is_pubproxy (bool | Unset): In Public Proxy IP's 90-day window: a public proxy listens here, or its traffic left
+            from here. On a paid plan.
         is_hosting (bool | Unset): In Hosting IP: a hosting or cloud network. On a paid plan.
         is_cdn (bool | Unset): In CDN IP: a content delivery network. On a paid plan.
         is_bot (bool | Unset): In Bot IP: an automated client's address, such as a search engine's or an AI company's
