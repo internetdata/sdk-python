@@ -6,9 +6,10 @@ answer must satisfy on any plan: every member the response carried reached the r
 served, and every member it did not carry reads as None, never as false, 0 or an empty
 string, inside a shared object too (`location.city`).
 
-The key's organization is on the free plan and usually has its day's full lookups spent, so
-a keyed lookup either answers with `cap_reached` false or raises `CappedAnswerError` whose
-`result` has it true: each is asserted by that relation, never by which one happened.
+The key's organization is on the free plan and shares its quota with every CI run, so a
+keyed lookup either answers the basics, every paid member absent and `cap_reached` false, or
+the quota is spent and it raises `quota_exceeded`, a 429 without `Retry-After` that is sent
+once and never retried: each is asserted by that relation, never by which one happened.
 """
 
 from __future__ import annotations
@@ -26,8 +27,7 @@ import pytest
 from credential import PROD_API, STAGING, STAGING_API
 from staging import PACKAGE, Recorder
 
-# The range is the releases that raise a capped answer, so its name is imported here.
-from internetdata import CappedAnswerError, InternetData, InternetDataError
+from internetdata import InternetData, InternetDataError, Result
 
 # The spec's own example address, and an AS and a domain every database knows.
 PROBE = "146.70.116.130"
@@ -39,6 +39,27 @@ APIS = {"prod": PROD_API, "staging": STAGING_API}
 # The first release with the lookups. Gated on the installed version rather than on the
 # method, which would also skip quietly if the method were ever removed.
 LOOKUP_SINCE = (2, 11)
+
+# What only a paid plan's answer carries: a free key's answer, the basics, has none of them,
+# flag or detail.
+PAID = (
+    "is_vpn",
+    "is_hosting",
+    "is_cdn",
+    "is_resproxy",
+    "is_dcproxy",
+    "is_mobproxy",
+    "is_ispproxy",
+    "is_pubproxy",
+    "vpn",
+    "resproxy",
+    "dcproxy",
+    "mobproxy",
+    "ispproxy",
+    "pubproxy",
+    "company",
+    "abuse",
+)
 
 pytestmark = pytest.mark.skipif(
     tuple(int(part) for part in importlib.metadata.version(PACKAGE).split(".")[:2]) < LOOKUP_SINCE,
@@ -136,8 +157,8 @@ def test_the_oauth_accessor_signs_in_at_the_apex_of_the_api_host() -> None:
 def test_the_key_reaches_the_wire_and_the_answer_keeps_its_shape() -> None:
     keyed, recorder = keyed_client()
     try:
-        result, capped = keyed_answer(lambda: keyed.lookup(PROBE))
-        domain, domain_capped = keyed_answer(lambda: keyed.lookup_domain(DOMAIN))
+        result = keyed_answer(lambda: keyed.lookup(PROBE), recorder, f"/{PROBE}")
+        domain = keyed_answer(lambda: keyed.lookup_domain(DOMAIN), recorder, f"/domain/{DOMAIN}")
     finally:
         keyed.close()
     with InternetData(base_url=STAGING_API, retries=0) as client:
@@ -146,31 +167,42 @@ def test_the_key_reaches_the_wire_and_the_answer_keeps_its_shape() -> None:
     assert recorder.facts, "no request reached the staging API"
     for fact in recorder.facts:
         assert fact.carried_key, f"the request to {fact.path} carried no key"
+    if not isinstance(domain, InternetDataError):
+        assert_read_as_served(domain, domain.raw, "domain answer")
+        assert domain.cap_reached is False, "a returned answer is never the capped one"
+    if isinstance(result, InternetDataError):
+        print(f"==> staging: {PROBE} keyed, the quota is spent")
+        return
     assert_read_as_served(result, result.raw, "answer")
-    assert_read_as_served(domain, domain.raw, "domain answer")
-    assert result.cap_reached is capped and domain.cap_reached is domain_capped
-    # A key's answer past its day's full lookups is the basics, which a keyless one serves.
+    assert result.cap_reached is False, "a returned answer is never the capped one"
+    assert_no_paid_member(result.raw)
+    # A key's answer is the basics at least, which a keyless one serves.
     dropped = set(keyless.raw) - set(result.raw)
     assert not dropped, f"the key's answer drops {sorted(dropped)}, which a keyless one serves"
-    print(f"==> staging: {PROBE} keyed, {len(result.raw)} members, capped: {capped}")
+    print(f"==> staging: {PROBE} keyed, {len(result.raw)} members")
 
 
-def test_a_keyed_lookup_answers_or_raises_quota_exceeded_with_the_basics() -> None:
-    keyed, _ = keyed_client()
+def test_a_keyed_lookup_answers_the_basics_or_raises_quota_exceeded() -> None:
+    keyed, recorder = keyed_client()
     try:
         outcomes = [
-            keyed_answer(lambda: keyed.lookup(PROBE)),
-            keyed_answer(lambda: keyed.lookup_asn(ASN)),
-            keyed_answer(lambda: keyed.lookup_domain(DOMAIN)),
-            keyed_answer(lambda: keyed.my_ip()),
+            keyed_answer(lambda: keyed.lookup(PROBE), recorder, f"/{PROBE}"),
+            keyed_answer(lambda: keyed.lookup_asn(ASN), recorder, f"/asn/{ASN}"),
+            keyed_answer(lambda: keyed.lookup_domain(DOMAIN), recorder, f"/domain/{DOMAIN}"),
+            keyed_answer(lambda: keyed.my_ip(), recorder, "/myip"),
         ]
     finally:
         keyed.close()
 
-    for answered, capped in outcomes:
+    for answered in outcomes:
+        if isinstance(answered, InternetDataError):
+            continue  # The spent quota, asserted where it was raised.
         assert "trial_expired" not in answered.raw, "the answer carries a member the spec dropped"
-        assert answered.cap_reached is capped, "the flag and the raise say the same thing"
+        assert answered.cap_reached is False, "a returned answer is never the capped one"
+        assert answered.raw["cap_reached"] is False
         assert_read_as_served(answered, answered.raw, "answer")
+        if isinstance(answered, Result):
+            assert_no_paid_member(answered.raw)
 
 
 def test_the_keys_entitlement_reads() -> None:
@@ -209,17 +241,25 @@ def keyed_client() -> tuple[InternetData, Recorder]:
     return InternetData(credential.key(), base_url=STAGING_API, transport=recorder), recorder
 
 
-def keyed_answer(call: Callable[[], Any]) -> tuple[Any, bool]:
-    """What a keyed lookup answers, and whether it was capped: the answer itself, or the
-    `result` of the `quota_exceeded` it raised, which is `cap_reached` true by that error's
-    definition. A key's organization usually has its day's full lookups spent."""
+def keyed_answer(call: Callable[[], Any], recorder: Recorder, path: str) -> Any:
+    """What a keyed lookup answers: the answer, or the `InternetDataError` a spent quota
+    raised, which is no answer. The key's organization shares its quota with every CI run,
+    so which one a run sees is not fixed. A spent quota is a 429 without `Retry-After`,
+    `quota_exceeded`, not retryable, and asked at `path` once."""
     try:
-        return call(), False
-    except CappedAnswerError as err:
-        assert (err.kind, err.retryable, err.status) == ("quota_exceeded", False, 200)
-        assert err.result.cap_reached is True, "the error's answer is the capped one"
-        assert err.result.raw["cap_reached"] is True
-        return err.result, True
+        return call()
+    except InternetDataError as err:
+        assert (err.kind, err.retryable, err.status) == ("quota_exceeded", False, 429), err
+        sent = [fact.path for fact in recorder.facts].count(path)
+        assert sent == 1, f"a spent quota was asked {sent} times at {path}, want once"
+        return err
+
+
+def assert_no_paid_member(served: dict[str, Any]) -> None:
+    """A free key's answer is the basics: no paid flag or detail, `company` and `abuse`
+    included, by the wire's own names."""
+    carried = [name for name in PAID if name in served]
+    assert not carried, f"a free key's answer carries {carried}, which a paid plan's does"
 
 
 def assert_read_as_served(value: Any, served: Any, where: str) -> None:
