@@ -236,6 +236,10 @@ def _reads_as_served(result: Any, body: dict[str, Any], shape: dict[str, Any]) -
         for member in members:
             assert getattr(getattr(result, name), member) is None, f"{name}.{member} must be ABSENT"
             assert member not in result.raw[name], f"{name}.{member} must not be on the wire"
+    for name, values in shape.get("presentIn", {}).items():
+        for member, value in values.items():
+            got = as_wire(getattr(getattr(result, name), member))
+            assert got == value, f"{name}.{member} should be {value!r}"
     assert as_wire(result) == body, "every member must read back as served"
 
 
