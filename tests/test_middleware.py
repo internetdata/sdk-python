@@ -335,6 +335,164 @@ def test_a_lookup_that_fails_for_another_reason_logs_no_error(
     assert _capped_records(caplog) == []
 
 
+SPENT = MIDDLEWARE["quotaSpent"]
+SPENT_EXPECT: dict[str, Any] = SPENT["expect"]
+SPENT_INTERVAL: float = SPENT_EXPECT["log"]["atMostPerSeconds"]
+
+
+def _spent_route(ip: str = PUBLIC_IP) -> dict[str, dict[str, Any]]:
+    return {ip: {"body": SPENT["body"], "status": SPENT["status"], "headers": SPENT["headers"]}}
+
+
+def _spent_core(clock: Clock | None = None, **options: Any) -> Core[Req]:
+    stub = Lookups(_spent_route())
+    client = InternetData(cache=False, retries=0, transport=stub.transport)
+    return Core(
+        Options(client=client, block_condition=SPENT["condition"], **options),
+        SELECTORS.default,
+        timer=clock or Clock(),
+    )
+
+
+def test_a_spent_quota_is_a_failed_lookup_that_fails_open_with_nothing_attached() -> None:
+    assert SPENT_EXPECT["failOpen"] == {"passes": True, "attached": False}
+    warnings: list[str] = []
+    lookup = _spent_core(on_warn=warnings.append).evaluate(Req())
+
+    assert lookup is not None
+    assert lookup.blocked is (not SPENT_EXPECT["failOpen"]["passes"])
+    assert lookup.result is None, "nothing is attached"
+    assert isinstance(lookup.error, InternetDataError)
+    assert not isinstance(lookup.error, CappedAnswerError), "a 429 carries no answer"
+    assert (lookup.error.kind, lookup.error.status) == ("quota_exceeded", 429)
+    assert lookup.error.retry_after_seconds is None
+    assert warnings == [], "the condition is never evaluated, so no plan gap is named"
+
+
+def test_a_spent_quota_is_refused_by_a_middleware_that_fails_closed() -> None:
+    assert SPENT_EXPECT["failClosed"]["passes"] is False
+    lookup = _spent_core(fail_closed=True).evaluate(Req())
+
+    assert lookup is not None and lookup.blocked is True
+    assert lookup.result is None
+
+
+def test_a_spent_quota_logs_an_error_naming_quota_exceeded_once_a_minute(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    level = getattr(logging, SPENT_EXPECT["log"]["level"].upper())
+    clock = Clock()
+    core = _spent_core(clock)
+
+    def found() -> list[logging.LogRecord]:
+        return [record for record in caplog.records if record.levelno >= level]
+
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        for _ in range(25):
+            core.evaluate(Req())
+        assert len(found()) == 1, "however many requests fail open"
+        assert found()[0].levelno == level
+        assert SPENT_EXPECT["log"]["names"] in found()[0].getMessage()
+
+        clock.now += SPENT_INTERVAL - 0.01
+        core.evaluate(Req())
+        assert len(found()) == 1, "still inside the minute"
+
+        clock.now += 0.02
+        core.evaluate(Req())
+        core.evaluate(Req())
+        assert len(found()) == 2, "a minute on, once more"
+    assert len(caplog.records) == 2, "no other line"
+
+
+def test_a_spent_quota_and_a_capped_answer_share_the_one_line_a_minute(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    other = "45.83.91.2"
+    stub = Lookups({CAPPED_BODY["ip"]: {"body": CAPPED_BODY}, **_spent_route(other)})
+    client = InternetData(cache=False, retries=0, transport=stub.transport)
+    clock = Clock()
+    core: Core[Req] = Core(
+        Options(client=client, block_condition={"is_vpn": True}), SELECTORS.default, timer=clock
+    )
+
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        capped = core.evaluate(Req(ip=CAPPED_BODY["ip"]))
+        spent = core.evaluate(Req(ip=other))
+        assert len(caplog.records) == 1, "one middleware, one line, whichever way it failed"
+        clock.now += SPENT_INTERVAL
+        core.evaluate(Req(ip=other))
+
+    assert capped is not None and isinstance(capped.error, CappedAnswerError)
+    assert spent is not None and isinstance(spent.error, InternetDataError)
+    assert spent.error.kind == "quota_exceeded"
+    assert len(caplog.records) == 2
+
+
+def test_each_middleware_logs_a_spent_quota_on_its_own_clock(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    first, second = _spent_core(), _spent_core()
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        first.evaluate(Req())
+        second.evaluate(Req())
+        first.evaluate(Req())
+    assert len(caplog.records) == 2
+
+
+@pytest.mark.parametrize("fail_closed", [False, True])
+def test_a_spent_quota_logs_through_the_async_core_too(
+    caplog: pytest.LogCaptureFixture, fail_closed: bool
+) -> None:
+    async def evaluate() -> list[Lookup | None]:
+        stub = Lookups(_spent_route())
+        async with AsyncInternetData(cache=False, retries=0, transport=stub.transport) as client:
+            core: AsyncCore[Req] = AsyncCore(
+                Options(client=client, block_condition=SPENT["condition"], fail_closed=fail_closed),
+                SELECTORS.default,
+            )
+            return [await core.evaluate(Req()) for _ in range(3)]
+
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        found = asyncio.run(evaluate())
+
+    assert all(
+        lookup is not None and lookup.blocked is fail_closed and lookup.result is None
+        for lookup in found
+    )
+    assert [record.levelname for record in caplog.records] == ["ERROR"], "three requests, one line"
+    assert SPENT_EXPECT["log"]["names"] in caplog.records[0].getMessage()
+
+
+@pytest.mark.parametrize(
+    ("status", "headers"),
+    [(500, {}), (401, {}), (403, {}), (400, {}), (429, {"Retry-After": "7"})],
+    ids=["server-error", "unauthorized", "forbidden", "bad-request", "rate-limited"],
+)
+def test_a_failure_that_is_not_a_spent_quota_writes_no_line(
+    caplog: pytest.LogCaptureFixture, status: int, headers: dict[str, str]
+) -> None:
+    stub = Lookups({PUBLIC_IP: {"body": {"error": "no"}, "status": status, "headers": headers}})
+    client = InternetData(cache=False, retries=0, transport=stub.transport)
+    core: Core[Req] = Core(
+        Options(client=client, block_condition={"is_vpn": True}), SELECTORS.default
+    )
+
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        lookup = core.evaluate(Req())
+
+    assert lookup is not None and isinstance(lookup.error, InternetDataError)
+    assert lookup.error.kind != "quota_exceeded"
+    assert caplog.records == []
+
+
+def test_a_guard_passes_a_spent_quota_unless_it_fails_closed() -> None:
+    lookup = _spent_core().evaluate(Req())
+    assert lookup is not None
+    assert Guard({"is_vpn": True}).blocks(lookup) is False
+    assert Guard({"is_vpn": True}, fail_closed=True).blocks(lookup) is True
+
+
 def test_a_guard_passes_a_capped_lookup_unless_it_fails_closed() -> None:
     lookup = _capped_core().evaluate(Req(ip=CAPPED_BODY["ip"]))
     assert lookup is not None

@@ -22,7 +22,7 @@ from .._core import DEFAULT_BASE_URL, check_timeout
 from ..aio import AsyncInternetData
 from ..bogon import is_bogon
 from ..client import InternetData
-from ..errors import CappedAnswerError, InternetDataError
+from ..errors import InternetDataError
 from ..models import Result
 from ._crawlers import CRAWLER_TERMS
 from .condition import Conditions, matches, missing_members, validate
@@ -71,9 +71,9 @@ MAX_AGENTS_PER_ADDRESS = 4
 _AGENTS_TTL = 60 * 60.0
 _AGENTS_MAX_ADDRESSES = 10_000
 
-# The most often one middleware logs a capped lookup, in seconds: it is the same on every
-# request until the quota resets, so saying so once a minute is a signal and once per
-# request is an outage of its own.
+# The most often one middleware logs a lookup refused for a spent quota, in seconds: it is
+# the same on every request until the quota resets, so saying so once a minute is a signal and
+# once per request is an outage of its own. A capped answer shares the limit.
 CAPPED_LOG_INTERVAL = 60.0
 
 # The one member of an answer that a request sending no agent never gets, so a condition
@@ -270,14 +270,14 @@ class _Base(Generic[Req]):
         )
 
     def _failed(self, ip: str, error: Exception) -> Lookup:
-        if isinstance(error, CappedAnswerError):
-            self._log_capped(ip)
+        if isinstance(error, InternetDataError) and error.kind == "quota_exceeded":
+            self._log_spent(ip, error)
         return Lookup(blocked=self._options.fail_closed, ip=ip, error=error)
 
-    def _log_capped(self, ip: str) -> None:
-        """A capped lookup fails every request alike until the quota resets, and a site
-        that fails open would never see it, so it is logged at error level, at most once a
-        minute for this middleware however many requests fail open."""
+    def _log_spent(self, ip: str, error: InternetDataError) -> None:
+        """A spent quota, a ``429`` or a capped answer, fails every request alike until the
+        quota resets, and a site that fails open would never see it, so it is logged at error
+        level, at most once a minute for this middleware however many requests fail open."""
         now = self._timer()
         with self._capped_lock:
             last = self._capped_logged
@@ -285,10 +285,12 @@ class _Base(Generic[Req]):
                 return
             self._capped_logged = now
         _log.error(
-            "internetdata: the lookup for %s failed with quota_exceeded: this organization's "
-            "quota is used, so the answer has the basics only and nothing is attached to "
-            "the request.",
+            "internetdata: the lookup for %s failed with %s: %s. The request is %s. Logged at "
+            "most once a minute.",
             ip,
+            error.kind,
+            error,
+            "refused" if self._options.fail_closed else "let through with no answer attached",
         )
 
     def _report_missing(self, result: Result, unsent: bool) -> None:
