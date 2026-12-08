@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.3.1 - 2026-12-08
+
+### Fixes
+
+- Middleware: allow_bots sends the User-Agent of 36 more named crawlers ([`b58d7bc`](https://github.com/internetdata/sdk-python/commit/b58d7bcc9f6fc05cf63f3180dd0358760ea03484))
+
 ## 3.3.0 - 2026-12-07
 
 ### Fixes
