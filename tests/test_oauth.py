@@ -147,35 +147,27 @@ def test_metadata_is_a_get_of_the_discovery_document_under_the_apex_of_the_base_
 
 # The authorization server issues at the apex, not on the API host, so the accessor alone
 # derives its host: `api.` dropped, `api-<env>.` becoming `<env>.`, anything else as given.
-@pytest.mark.parametrize(
-    ("base_url", "apex"),
-    [
-        ("https://api.internetdata.io", "https://internetdata.io"),
-        ("https://api-staging.internetdata.io/", "https://staging.internetdata.io"),
-        ("https://API.example.test:8443//", "https://example.test:8443"),
-        ("https://internetdata.io", "https://internetdata.io"),
-        ("https://staging.internetdata.io", "https://staging.internetdata.io"),
-        ("http://127.0.0.1:8080", "http://127.0.0.1:8080"),
-        ("https://apis.example.test", "https://apis.example.test"),
-    ],
-)
-def test_the_accessor_asks_the_apex_of_the_api_host(
-    make_client: ClientFactory, base_url: str, apex: str
+def test_the_accessor_asks_the_apex_of_the_api_host_as_the_corpus_says(
+    make_client: ClientFactory,
 ) -> None:
-    bound = LoopBound()
-    stub = OauthStub([{"status": 200, "body": EVERY_REQUIRED_MEMBER}], bound)
-    client = make_client(base_url=base_url, transport=stub.transport)
+    cases = CORPUS["apex"]["cases"]
+    assert len(cases) >= 12
+    for case in cases:
+        base_url, apex = case["baseUrl"], case["apex"]
+        bound = LoopBound()
+        stub = OauthStub([{"status": 200, "body": EVERY_REQUIRED_MEMBER}], bound)
+        client = make_client(base_url=base_url, transport=stub.transport)
 
-    settle(lambda: client.oauth.metadata(), bound)
-    url = client.oauth.authorization_url("internetdata-cli", "http://127.0.0.1/cb", "c" * 43)
+        settle(client.oauth.metadata, bound)
+        url = client.oauth.authorization_url("internetdata-cli", "http://127.0.0.1/cb", "c" * 43)
 
-    [req] = stub.requests
-    assert str(req.url) == f"{apex}{CORPUS['endpoints']['metadata']['path']}"
-    assert url.startswith(f"{apex}/oauth/authorize?"), url
-    settle(lambda: client.database.list(), bound)
-    assert str(stub.requests[-1].url).startswith(f"{base_url.rstrip('/').lower()}/api/v2/"), (
-        "a database call stays on the base URL"
-    )
+        [req] = stub.requests
+        assert str(req.url) == f"{apex}{CORPUS['endpoints']['metadata']['path']}", base_url
+        assert url.startswith(f"{apex}/oauth/authorize?"), (base_url, url)
+        settle(client.database.list, bound)
+        assert str(stub.requests[-1].url).startswith(f"{base_url.rstrip('/').lower()}/api/v2/"), (
+            f"a database call stays on the base URL {base_url}"
+        )
 
 
 @pytest.mark.parametrize(
