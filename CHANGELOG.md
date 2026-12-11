@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.4.0 - 2026-12-11
+
+### Features
+
+- Read the domains an organization's IP ranges are listed under: ip_ranges.domains and a range's domain ([`78f4659`](https://github.com/internetdata/sdk-python/commit/78f4659c17f739c2e87e1021183838c7b7bd9783))
+- Middleware: allow_bots sends the User-Agent of 9 more named crawlers ([`c581e67`](https://github.com/internetdata/sdk-python/commit/c581e6780064935351487cc692e069aa08f9f633))
+- Five more crawler terms, and five more OAuth host test vectors ([`8b8c2f2`](https://github.com/internetdata/sdk-python/commit/8b8c2f2c68f15788b7bbdbc33c83629d7f1c15e0))
+- Middleware: allow_bots sends the User-Agent of 5 more named crawlers ([`5cd5c3d`](https://github.com/internetdata/sdk-python/commit/5cd5c3dea6558ca7b2304f3664f29455521d23b5))
+
 ## 3.3.1 - 2026-12-08
 
 ### Fixes
