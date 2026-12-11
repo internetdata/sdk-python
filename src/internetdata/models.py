@@ -52,6 +52,7 @@ __all__ = [
     "DomainHost",
     "DomainIpRange",
     "DomainIpRanges",
+    "DomainIpRangesDomain",
     "DomainRedirects",
     "DomainResult",
     "DomainReverseIp",
@@ -1022,17 +1023,34 @@ class DomainIpRange:
     range: str
     name: str
     country: str
+    #: The organization's domain the range is listed under; None when the answer leaves it out.
+    domain: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DomainIpRangesDomain:
+    """One of the organization's domains, with the ranges listed under it."""
+
+    domain: str
+    #: How many ranges are listed under it.
+    total: int
+    #: IPv4 addresses across them.
+    ipv4: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DomainIpRanges:
-    """The organization's IP ranges, from Domain IP Ranges."""
+    """The organization's IP ranges, from Domain IP Ranges. `domain` is its main domain where
+    it has several, and `total` counts the ranges across every domain in `domains`."""
 
     domain: str
     redirects_to: str
     total: int
     ipv4: int
     ranges: tuple[DomainIpRange, ...]
+    #: Each of the organization's domains its ranges are listed under, with its own counts;
+    #: None when the answer leaves it out.
+    domains: tuple[DomainIpRangesDomain, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

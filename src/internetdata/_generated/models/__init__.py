@@ -65,6 +65,7 @@ from .domain_dns import DomainDns
 from .domain_host import DomainHost
 from .domain_ip_range import DomainIpRange
 from .domain_ip_ranges import DomainIpRanges
+from .domain_ip_ranges_domain import DomainIpRangesDomain
 from .domain_lookup_response import DomainLookupResponse
 from .domain_redirects import DomainRedirects
 from .domain_reverse_ip import DomainReverseIp
@@ -176,6 +177,7 @@ __all__ = (
     "DomainHost",
     "DomainIpRange",
     "DomainIpRanges",
+    "DomainIpRangesDomain",
     "DomainLookupResponse",
     "DomainRedirects",
     "DomainReverseIp",

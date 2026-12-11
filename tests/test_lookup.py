@@ -42,6 +42,9 @@ from internetdata import (
     AsnResult,
     AsyncInternetData,
     CappedAnswerError,
+    DomainIpRange,
+    DomainIpRanges,
+    DomainIpRangesDomain,
     DomainResult,
     Entitlement,
     EntitlementPlanTier,
@@ -794,6 +797,86 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
         "lookup_domain",
         {**DOMAIN, "company": {k: v for k, v in DOMAIN["company"].items() if k != "country"}},
     ),
+    "a domain's ip_ranges domains a string": (
+        "lookup_domain",
+        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": "example.com"}},
+    ),
+    "a domain's ip_ranges domains null": (
+        "lookup_domain",
+        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": None}},
+    ),
+    "a domain's ip_ranges domains an object": (
+        "lookup_domain",
+        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": {}}},
+    ),
+    "a domain's ip_ranges domains holding null": (
+        "lookup_domain",
+        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": [None]}},
+    ),
+    "a domain's ip_ranges domains entry without domain": (
+        "lookup_domain",
+        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": [{"total": 1, "ipv4": 256}]}},
+    ),
+    "a domain's ip_ranges domains entry without total": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "domains": [{"domain": "example.com", "ipv4": 256}],
+            },
+        },
+    ),
+    "a domain's ip_ranges domains entry without ipv4": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "domains": [{"domain": "example.com", "total": 1}],
+            },
+        },
+    ),
+    "a domain's ip_ranges domains entry total a string": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "domains": [{"domain": "example.com", "total": "x", "ipv4": 256}],
+            },
+        },
+    ),
+    "a domain's ip_ranges domains entry ipv4 a fraction": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "domains": [{"domain": "example.com", "total": 1, "ipv4": 1.5}],
+            },
+        },
+    ),
+    "a domain's ip_ranges domains entry domain a number": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "domains": [{"domain": 5, "total": 1, "ipv4": 256}],
+            },
+        },
+    ),
+    "a domain's ip_ranges range domain a number": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "ranges": [{**DOMAIN["ip_ranges"]["ranges"][0], "domain": 5}],
+            },
+        },
+    ),
     "a domain's web without links": (
         "lookup_domain",
         {**DOMAIN, "web": {k: v for k, v in DOMAIN["web"].items() if k != "links"}},
@@ -1170,6 +1253,17 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
         {**PAID, "ip": "8.8.8.8", "is_ispproxy": False, "ispproxy": {}},
         lambda result: result.is_ispproxy is False and result.ispproxy == IspproxyDetail(),
     ),
+    "a range's domain null": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "ranges": [{**DOMAIN["ip_ranges"]["ranges"][0], "domain": None}],
+            },
+        },
+        lambda result: result.ip_ranges.ranges[0].domain is None,
+    ),
     "an expiring key": (
         "my_entitlement",
         {**ENTITLEMENT, "apikey": {**ENTITLEMENT["apikey"], "expires": "2027-01-01t00:00:00z"}},
@@ -1285,6 +1379,7 @@ LOOKUP_MODELS = {
     "DnsCnameRecord": "dns_cname_record.DnsCnameRecord",
     "DomainIpRanges": "domain_ip_ranges.DomainIpRanges",
     "DomainIpRange": "domain_ip_range.DomainIpRange",
+    "DomainIpRangesDomain": "domain_ip_ranges_domain.DomainIpRangesDomain",
     "DisposableDetail": "disposable_detail.DisposableDetail",
     "DomainHost": "domain_host.DomainHost",
     "DomainReverseIp": "domain_reverse_ip.DomainReverseIp",
@@ -1448,6 +1543,73 @@ def test_a_batch_entry_with_a_seen_day_that_is_no_full_date_is_that_addresss_err
     assert isinstance(failed, InternetDataError), repr(failed)
     assert (failed.kind, failed.status) == ("server_error", 200)
     assert isinstance(answers["1.1.1.1"], Result)
+
+
+def test_the_domains_an_organizations_ranges_are_listed_under_read_back(
+    make_client: ClientFactory,
+) -> None:
+    listed: dict[str, Any] = {
+        "domain": "example.com",
+        "redirects_to": "",
+        "total": 3,
+        "ipv4": 768,
+        "domains": [
+            {"domain": "example.com", "total": 2, "ipv4": 512},
+            {"domain": "example.org", "total": 1, "ipv4": 256},
+        ],
+        "ranges": [
+            {
+                "range": "192.0.2.0/24",
+                "name": "EXAMPLE-NET",
+                "country": "US",
+                "domain": "example.com",
+            },
+            {"range": "198.51.100.0/24", "name": "EXAMPLE-TWO", "country": "US"},
+            {
+                "range": "203.0.113.0/24",
+                "name": "EXAMPLE-THREE",
+                "country": "GB",
+                "domain": "example.org",
+            },
+        ],
+    }
+    path, send = CALLS["lookup_domain"]
+    client = make_client(
+        transport=Stub({path: {"body": {**DOMAIN, "ip_ranges": listed}}}).transport
+    )
+
+    ranges = send(client).ip_ranges
+
+    assert ranges is not None
+    assert (ranges.domain, ranges.total, ranges.ipv4) == ("example.com", 3, 768)
+    assert ranges.domains == (
+        DomainIpRangesDomain(domain="example.com", total=2, ipv4=512),
+        DomainIpRangesDomain(domain="example.org", total=1, ipv4=256),
+    )
+    assert [r.domain for r in ranges.ranges] == ["example.com", None, "example.org"]
+    assert [r.range for r in ranges.ranges] == [r["range"] for r in listed["ranges"]]
+
+
+def test_the_domains_an_organizations_ranges_are_listed_under_read_absent_when_left_out(
+    make_client: ClientFactory,
+) -> None:
+    assert "domains" not in DOMAIN["ip_ranges"]
+    path, send = CALLS["lookup_domain"]
+    client = make_client(transport=Stub({path: {"body": DOMAIN}}).transport)
+
+    ranges = send(client).ip_ranges
+
+    assert ranges is not None
+    assert ranges.domains is None, "absent, never an empty tuple"
+    assert [r.domain for r in ranges.ranges] == [None], "absent, never an empty string"
+
+
+def test_ip_ranges_built_by_hand_need_neither_domains_nor_a_range_domain() -> None:
+    """`domains` and a range's `domain` came in a minor: building either type without them
+    still builds."""
+    one = DomainIpRange(range="192.0.2.0/24", name="EXAMPLE-NET", country="US")
+    listed = DomainIpRanges(domain="example.com", redirects_to="", total=1, ipv4=256, ranges=(one,))
+    assert (one.domain, listed.domains) == (None, None)
 
 
 def test_the_domains_web_last_seen_may_be_empty(make_client: ClientFactory) -> None:

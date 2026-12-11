@@ -6,6 +6,8 @@ from typing import Any, Self, TypeVar
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
 T = TypeVar("T", bound="DomainIpRange")
 
 
@@ -16,11 +18,13 @@ class DomainIpRange:
         range_ (str): The range.
         name (str): Its registry name.
         country (str): ISO 3166 country code.
+        domain (str | Unset): The organization's domain the range is listed under.
     """
 
     range_: str
     name: str
     country: str
+    domain: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -29,6 +33,8 @@ class DomainIpRange:
         name = self.name
 
         country = self.country
+
+        domain = self.domain
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -39,6 +45,8 @@ class DomainIpRange:
                 "country": country,
             }
         )
+        if domain is not UNSET:
+            field_dict["domain"] = domain
 
         return field_dict
 
@@ -51,10 +59,13 @@ class DomainIpRange:
 
         country = d.pop("country")
 
+        domain = d.pop("domain", UNSET)
+
         domain_ip_range = cls(
             range_=range_,
             name=name,
             country=country,
+            domain=domain,
         )
 
         domain_ip_range.additional_properties = d
