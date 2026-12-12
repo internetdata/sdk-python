@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.4.1 - 2026-12-12
+
+### Fixes
+
+- Middleware: refuse a retry count, an empty list and a non-mapping block condition where it is built ([`a4fc28b`](https://github.com/internetdata/sdk-python/commit/a4fc28b16ce23f84ca7e24c113a7478c2abc153d))
+- Read a lowercase z in the usage window and a download's created, and refuse an ID of the wrong type ([`771bddb`](https://github.com/internetdata/sdk-python/commit/771bddb54b2e65eef35d741fd77ad2bae78f5a9a))
+- Middleware: allow_bots sends the User-Agent of 7 more named crawlers ([`dab8708`](https://github.com/internetdata/sdk-python/commit/dab8708bb356180edacddf1910d7cc7255a695e3))
+
 ## 3.4.0 - 2026-12-11
 
 ### Features
