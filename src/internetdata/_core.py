@@ -14,6 +14,7 @@ import math
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -289,6 +290,44 @@ def check_address(ip: str) -> None:
         f"{ip!r} is not an IP address: look an AS up with lookup_asn, and a domain with "
         "lookup_domain",
     )
+
+
+def check_cache_max_size(max_size: float) -> int:
+    """`cache_max_size`, once a cache can hold it: a whole number of entries from 1.
+
+    Refused where it is SET, because the cache refuses it too late or not at all: 0 sent the
+    request, then raised a raw `ValueError` from the cache and lost the answer (a batch's
+    too), -1, a string or None raised a raw error out of the constructor, and 1.5, NaN,
+    infinity and `True` were taken (3.4.0, measured 2026-12-12). A whole float such as 1e5
+    reads as that many entries.
+    """
+    if (
+        isinstance(max_size, bool)
+        or not isinstance(max_size, int | float)
+        or not max_size >= 1
+        or (isinstance(max_size, float) and not (math.isfinite(max_size) and max_size.is_integer()))
+    ):
+        raise ValueError(f"cache_max_size must be a whole number from 1, not {max_size!r}")
+    return int(max_size)
+
+
+def check_cache_ttl(ttl: float) -> float:
+    """`cache_ttl`, once an answer outlives the lookup that cached it: a finite number of
+    seconds from `MIN_CACHE_TTL`.
+
+    Refused where it is SET: a string or None raised a raw `TypeError` on the first lookup
+    served, after its request, and 0, NaN, a negative number or a nanosecond built a cache
+    that kept nothing (3.4.0, measured 2026-12-12).
+    """
+    if (
+        isinstance(ttl, bool)
+        or not isinstance(ttl, int | float)
+        or not MIN_CACHE_TTL <= ttl <= sys.float_info.max
+    ):
+        raise ValueError(
+            f"cache_ttl must be a finite number of seconds from {MIN_CACHE_TTL}, not {ttl!r}"
+        )
+    return float(ttl)
 
 
 def call_retries(retries: float | None) -> float | None:
@@ -883,6 +922,9 @@ def retry_delay(err: InternetDataError, attempt: int, retries: float) -> float |
 
 # The longest a capped answer is cached, in seconds.
 REDUCED_TTL = 60.0
+# The shortest TTL a cache is built with (seconds): a millisecond, below which an answer is
+# gone before the next lookup can read it.
+MIN_CACHE_TTL = 0.001
 
 A = TypeVar("A", Result, AsnResult, DomainResult)
 
@@ -915,14 +957,17 @@ class Cache:
     A capped answer (none is served today) stays a minute at most rather than the TTL, so
     whatever ends it reaches the caller soon. It is still cached, or a busy process would
     send every repeat of an address to the API, and each hit raises again.
+
+    A size or TTL it could not keep an answer under is a `ValueError` here, where the client
+    is built.
     """
 
     def __init__(
         self, max_size: int, ttl: float, timer: Callable[[], float] = time.monotonic
     ) -> None:
-        self._ttl = ttl
+        self._ttl = check_cache_ttl(ttl)
         self._entries: TLRUCache[Key, Result] = TLRUCache(
-            maxsize=max_size, ttu=self._expires, timer=timer
+            maxsize=check_cache_max_size(max_size), ttu=self._expires, timer=timer
         )
         self._lock = threading.Lock()
 

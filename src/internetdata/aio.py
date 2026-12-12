@@ -149,11 +149,13 @@ class AsyncInternetData:
     ) -> None:
         timeout = check_timeout(timeout)
         concurrency = check_client_concurrency(concurrency)
+        # Built before any connection, so a size or TTL no cache can keep is refused with
+        # nothing opened.
+        self._cache = Cache(cache_max_size, cache_ttl) if cache else None
         self._client = build_client(api_key, base_url, timeout, transport)
         self._base_url = base_url
         self._oauth_base = oauth_base(base_url)
         self._transfer = build_async_transfer_client(timeout, transport)
-        self._cache = Cache(cache_max_size, cache_ttl) if cache else None
         # Only a client that caches shares a request: without a cache every lookup is
         # served, as `cache=False` promises.
         self._flights = Flights(lambda: asyncio.get_running_loop().create_future())
