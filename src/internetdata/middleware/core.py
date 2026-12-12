@@ -18,7 +18,7 @@ from typing import Generic, Literal, NamedTuple, TypeVar
 
 from cachetools import TLRUCache
 
-from .._core import DEFAULT_BASE_URL, check_timeout
+from .._core import DEFAULT_BASE_URL, check_retries, check_timeout
 from ..aio import AsyncInternetData
 from ..bogon import is_bogon
 from ..client import InternetData
@@ -145,8 +145,10 @@ class Options(Generic[Req]):
     #: timeout for anything else it does. Anything that is not a finite number above
     #: 0 is a ``ValueError`` when the middleware is built.
     timeout: float = DEFAULT_TIMEOUT
-    #: Retry attempts for a transient failure. Defaults to 0, unlike the client's 2.
-    retries: int = DEFAULT_RETRIES
+    #: Retry attempts for a transient failure. Defaults to 0, unlike the client's 2. Anything
+    #: but a whole number from 0, or ``math.inf``, is a ``ValueError`` when the middleware is
+    #: built.
+    retries: float = DEFAULT_RETRIES
     #: How the client address is decided. Defaults to the framework's own accessor.
     ip_selector: IpSelector[Req] | None = None
     #: What to block on. Leave it None to only enrich the request and leave the
@@ -189,6 +191,7 @@ class _Base(Generic[Req]):
     ) -> None:
         validate(options.block_condition)
         check_timeout(options.timeout)
+        check_retries(options.retries)
         if options.allow_bots and user_agent is None:
             raise ValueError(
                 "internetdata: allow_bots needs the request's User-Agent; pass the core a "

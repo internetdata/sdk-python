@@ -13,8 +13,10 @@ import dataclasses
 import http.server
 import json
 import logging
+import math
 import threading
 import time
+from collections.abc import Callable
 from typing import Any, Self
 
 import pytest
@@ -66,6 +68,45 @@ def test_corpus_refuses_a_condition_that_constrains_nothing(case: dict[str, Any]
         Core(Options(block_condition=case["condition"]), lambda _: PUBLIC_IP)
 
 
+@pytest.mark.parametrize("condition", [[], ()], ids=["a list", "a tuple"])
+def test_an_empty_list_of_conditions_is_refused_where_the_middleware_is_built(
+    condition: Any,
+) -> None:
+    """`[]` built and blocked nothing, while `[[]]`, `{}` and `[{}]` were refused (through
+    3.4.0); `()` is refused too. `None`, no condition, stays valid."""
+    builds: list[Callable[[], object]] = [
+        lambda: Core(Options(block_condition=condition), lambda _: PUBLIC_IP),
+        lambda: AsyncCore(Options(block_condition=condition), lambda _: PUBLIC_IP),
+        lambda: Guard(condition),
+    ]
+    for build in builds:
+        with pytest.raises(ValueError, match="blocks nothing") as caught:
+            build()
+        assert "block_condition" in str(caught.value) and "None" in str(caught.value)
+        assert "block every request" not in str(caught.value)
+
+    assert Core(Options(block_condition=None), lambda _: PUBLIC_IP).blocking is False
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ["is_vpn", ["is_vpn"], [{"is_vpn": True}, "is_tor"], ({"is_vpn": True}, 1), 7],
+    ids=["a str", "a list of str", "a list with a str", "a tuple with an int", "an int"],
+)
+def test_a_condition_that_is_no_mapping_is_refused_where_the_middleware_is_built(
+    condition: Any,
+) -> None:
+    """Each built, and then raised AttributeError on every request it judged (through 3.4.0)."""
+    builds: list[Callable[[], object]] = [
+        lambda: Core(Options(block_condition=condition), lambda _: PUBLIC_IP),
+        lambda: AsyncCore(Options(block_condition=condition), lambda _: PUBLIC_IP),
+        lambda: Guard(condition),
+    ]
+    for build in builds:
+        with pytest.raises(TypeError, match="mapping of members"):
+            build()
+
+
 class Req:
     """The least a framework can offer, so the core is exercised without one."""
 
@@ -89,6 +130,19 @@ def _core(**options: Any) -> Core[Req]:
 def _serving(body: dict[str, Any], *, status: int = 200) -> InternetData:
     stub = Lookups({body.get("ip", PUBLIC_IP): {"body": body, "status": status}})
     return InternetData(cache=False, retries=0, transport=stub.transport)
+
+
+def test_a_tuple_of_conditions_reads_as_any_of_like_a_list() -> None:
+    """A tuple built and then raised AttributeError on every request it judged (through
+    3.4.0)."""
+    for served, blocked in ((True, True), (False, False)):
+        core = _core(
+            client=_serving({**PAID, "ip": PUBLIC_IP, "is_vpn": served}),
+            block_condition=({"is_tor": True}, {"is_vpn": True}),
+        )
+        lookup = core.evaluate(Req())
+        assert lookup is not None and lookup.blocked is blocked, served
+        assert lookup.result is not None and lookup.result.is_vpn is served
 
 
 def test_enriches_without_blocking_when_no_condition_is_configured() -> None:
@@ -836,6 +890,28 @@ def test_a_timeout_no_lookup_can_meet_is_refused_when_the_middleware_is_built(
         Core(Options(timeout=timeout), SELECTORS.default)
     with pytest.raises(ValueError, match="timeout"):
         AsyncCore(Options(timeout=timeout), SELECTORS.default)
+
+
+@pytest.mark.parametrize("retries", [-1, 1.5, float("nan"), float("-inf"), "2", None, True])
+def test_a_retry_count_no_lookup_can_use_is_refused_when_the_middleware_is_built(
+    retries: Any,
+) -> None:
+    """Otherwise every lookup raises it, and the middleware fails open on every request, or
+    refuses every visitor under `fail_closed` (through 3.4.0)."""
+    with pytest.raises(ValueError, match="retries"):
+        Core(Options(retries=retries), SELECTORS.default)
+    with pytest.raises(ValueError, match="retries"):
+        AsyncCore(Options(retries=retries), SELECTORS.default)
+    with pytest.raises(ValueError, match="retries"):
+        Core(Options(client=InternetData(), retries=retries, fail_closed=True), SELECTORS.default)
+    with pytest.raises(ValueError, match="retries"):
+        AsyncCore(Options(client=AsyncInternetData(), retries=retries), SELECTORS.default)
+
+
+@pytest.mark.parametrize("retries", [0, 2, 2.0, math.inf])
+def test_a_whole_retry_count_or_infinity_builds_the_middleware(retries: float) -> None:
+    Core(Options(retries=retries), SELECTORS.default)
+    AsyncCore(Options(retries=retries), SELECTORS.default)
 
 
 # A per-view check judges the answer the middleware attached, so it must reach the
