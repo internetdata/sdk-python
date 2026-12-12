@@ -604,6 +604,23 @@ def test_an_rfc_3339_date_time_is_read_as_the_instant_it_names(
 
 
 @pytest.mark.parametrize(
+    "value", ["2026-10-05t10:00:00z", "2026-10-05T10:00:00z", "2026-10-05t10:00:00Z"]
+)
+def test_a_downloads_created_is_read_in_lowercase_too(
+    make_client: ClientFactory, value: str
+) -> None:
+    """The generated decoder's `fromisoformat` refuses the lowercase `z` RFC 3339 allows, and
+    `created` is a member it reads, so it failed the call as a retried `server_error` (through
+    3.4.0); `list` reads its dates by hand and never did."""
+    stub = Stub({DOWNLOADS_PATH: {"body": {"downloads": [_with("created", value, _DOWNLOAD)]}}})
+    client = make_client(transport=stub.transport)
+
+    created = client.database.downloads()[0].created
+
+    assert created == datetime.datetime(2026, 10, 5, 10, tzinfo=datetime.UTC)
+
+
+@pytest.mark.parametrize(
     ("status", "body", "kind"),
     [
         (401, b"<html>401</html>", "unauthorized"),

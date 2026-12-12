@@ -517,11 +517,12 @@ def decoded(
     """`res`, once the generated decoder has read it, where it is a 2xx.
 
     The generated code eagerly decodes the body of every DOCUMENTED status into its model,
-    and it raises three different ways doing it: a body that is not JSON is a `ValueError`
-    out of `json()`, an object missing a required key a `KeyError`, and a `standing` this
-    pinned spec predates a `ValueError` out of an enum constructor. On a 2xx each is the
-    server sending an answer this client cannot read, so each is the one error type here,
-    a retried `server_error` carrying the status.
+    and it raises four different ways doing it: a body that is not JSON is a `ValueError`
+    out of `json()`, an object missing a required key a `KeyError`, a `standing` this
+    pinned spec predates a `ValueError` out of an enum constructor, and an ID of the wrong
+    type, the entitlement's `org_id` as a number, an `AttributeError` out of `UUID()`. On a
+    2xx each is the server sending an answer this client cannot read, so each is the one
+    error type here, a retried `server_error` carrying the status.
 
     Any other status is left to `unwrap`, which classifies it by the status alone, whatever
     its body. Decoded too, a proxy's HTML page on a 401, a 404 or an empty 403 was a
@@ -529,10 +530,30 @@ def decoded(
     """
     if 200 <= res.status_code < 300:
         try:
-            endpoint._build_response(client=client, response=res)
-        except (KeyError, TypeError, ValueError) as exc:
+            endpoint._build_response(client=client, response=_capitalized(res))
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise malformed(exc, res.status_code) from exc
     return res
+
+
+# A JSON string holding an RFC 3339 date-time, in either case.
+_DATE_TIME_STRING = re.compile(
+    rb'"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?'
+    rb'(?:[Zz]|[+-][0-9]{2}:[0-9]{2})"'
+)
+
+
+def _capitalized(res: httpx.Response) -> httpx.Response:
+    """`res`, each date-time in it with its `t` and `z` in capitals, for the generated decoder
+    alone: its `fromisoformat` refuses the lowercase `z` RFC 3339 allows, which failed the
+    entitlement's usage window and a download's `created` (2.9.2 to 3.4.0). The hand-written
+    models read each date-time of the answer itself, and read both cases."""
+    content = _DATE_TIME_STRING.sub(lambda match: match[0].upper(), res.content)
+    if content == res.content:
+        return res
+    return httpx.Response(
+        res.status_code, headers={"content-type": "application/json"}, content=content
+    )
 
 
 def exchange(http: httpx.Client, req: httpx.Request, bound: float | None) -> httpx.Response:

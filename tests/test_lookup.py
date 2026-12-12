@@ -931,6 +931,20 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
         {**ENTITLEMENT, "plan": {"key": "max", "name": "Max", "tier": 3}},
     ),
     "the entitlement's org_id not a UUID": ("my_entitlement", {**ENTITLEMENT, "org_id": "x"}),
+    # A UUID of another type was a raw AttributeError out of the generated decoder, sent once
+    # (through 3.4.0).
+    **{
+        f"the entitlement's org_id {kind}": ("my_entitlement", {**ENTITLEMENT, "org_id": value})
+        for kind, value in (("a number", 5), ("a bool", True), ("a list", []), ("an object", {}))
+    },
+    "the entitlement's key ID a number": (
+        "my_entitlement",
+        {**ENTITLEMENT, "apikey": {**ENTITLEMENT["apikey"], "id": 5}},
+    ),
+    "the entitlement's key ID a list": (
+        "my_entitlement",
+        {**ENTITLEMENT, "apikey": {**ENTITLEMENT["apikey"], "id": ["a"]}},
+    ),
     "the entitlement's window_start not RFC 3339": (
         "my_entitlement",
         {**ENTITLEMENT, "usage": {**ENTITLEMENT["usage"], "window_start": "2026-09-04"}},
@@ -1268,6 +1282,21 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
         "my_entitlement",
         {**ENTITLEMENT, "apikey": {**ENTITLEMENT["apikey"], "expires": "2027-01-01t00:00:00z"}},
         lambda ent: ent.apikey.expires == datetime.datetime(2027, 1, 1, tzinfo=datetime.UTC),
+    ),
+    "a usage window in lowercase": (
+        "my_entitlement",
+        {
+            **ENTITLEMENT,
+            "usage": {
+                **ENTITLEMENT["usage"],
+                "window_start": "2026-09-04t07:00:00z",
+                "window_end": "2026-10-04t07:00:00z",
+            },
+        },
+        lambda ent: (
+            ent.usage.window_start == datetime.datetime(2026, 9, 4, 7, tzinfo=datetime.UTC)
+            and ent.usage.window_end == datetime.datetime(2026, 10, 4, 7, tzinfo=datetime.UTC)
+        ),
     ),
 }
 
