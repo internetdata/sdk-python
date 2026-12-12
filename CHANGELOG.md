@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.4.2 - 2026-12-12
+
+### Fixes
+
+- Refuse a cache size or TTL no cache can keep where the client is built ([`36816b8`](https://github.com/internetdata/sdk-python/commit/36816b8575a5b14583ddc10c37b3eba72c939f87))
+
 ## 3.4.1 - 2026-12-12
 
 ### Fixes
