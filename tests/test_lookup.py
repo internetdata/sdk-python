@@ -5,6 +5,7 @@ each lookup makes of an answer it cannot read."""
 from __future__ import annotations
 
 import asyncio
+import copy
 import dataclasses
 import datetime
 import importlib
@@ -1622,15 +1623,18 @@ def test_the_domains_an_organizations_ranges_are_listed_under_read_back(
 def test_the_domains_an_organizations_ranges_are_listed_under_read_absent_when_left_out(
     make_client: ClientFactory,
 ) -> None:
-    assert "domains" not in DOMAIN["ip_ranges"]
+    left_out = copy.deepcopy(DOMAIN)
+    del left_out["ip_ranges"]["domains"]
+    for listed in left_out["ip_ranges"]["ranges"]:
+        del listed["domain"]
     path, send = CALLS["lookup_domain"]
-    client = make_client(transport=Stub({path: {"body": DOMAIN}}).transport)
+    client = make_client(transport=Stub({path: {"body": left_out}}).transport)
 
     ranges = send(client).ip_ranges
 
     assert ranges is not None
     assert ranges.domains is None, "absent, never an empty tuple"
-    assert [r.domain for r in ranges.ranges] == [None], "absent, never an empty string"
+    assert [r.domain for r in ranges.ranges] == [None, None], "absent, never an empty string"
 
 
 def test_ip_ranges_built_by_hand_need_neither_domains_nor_a_range_domain() -> None:
