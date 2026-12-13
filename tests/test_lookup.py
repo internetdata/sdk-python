@@ -802,10 +802,6 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
         "lookup_domain",
         {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": "example.com"}},
     ),
-    "a domain's ip_ranges domains null": (
-        "lookup_domain",
-        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": None}},
-    ),
     "a domain's ip_ranges domains an object": (
         "lookup_domain",
         {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": {}}},
@@ -1278,6 +1274,11 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
             },
         },
         lambda result: result.ip_ranges.ranges[0].domain is None,
+    ),
+    "a domain's ip_ranges domains null": (
+        "lookup_domain",
+        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": None}},
+        lambda result: result.ip_ranges.domains is None,
     ),
     "an expiring key": (
         "my_entitlement",

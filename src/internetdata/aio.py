@@ -258,7 +258,12 @@ class AsyncInternetData:
 
         async def call() -> Result:
             res = await request_async(
-                lookup_ip, self._client, self._bound(timeout), ip=ip, user_agent=agent or UNSET
+                lookup_ip,
+                self._client,
+                self._bound(timeout),
+                decode=False,
+                ip=ip,
+                user_agent=agent or UNSET,
             )
             return parse_body(res, to_result)
 
@@ -276,7 +281,9 @@ class AsyncInternetData:
         call_retries(retries)
 
         async def call() -> AsnResult:
-            res = await request_async(lookup_asn, self._client, self._bound(timeout), asn=asn)
+            res = await request_async(
+                lookup_asn, self._client, self._bound(timeout), decode=False, asn=asn
+            )
             return parse_body(res, to_asn_result)
 
         return raise_if_capped(
@@ -297,7 +304,7 @@ class AsyncInternetData:
 
         async def call() -> DomainResult:
             res = await request_async(
-                lookup_domain, self._client, self._bound(timeout), domain=domain
+                lookup_domain, self._client, self._bound(timeout), decode=False, domain=domain
             )
             return parse_body(res, to_domain_result)
 
@@ -331,7 +338,11 @@ class AsyncInternetData:
 
         async def call() -> Result:
             res = await request_async(
-                lookup_my_ip, self._client, self._bound(timeout), user_agent=agent or UNSET
+                lookup_my_ip,
+                self._client,
+                self._bound(timeout),
+                decode=False,
+                user_agent=agent or UNSET,
             )
             return parse_body(res, to_result)
 

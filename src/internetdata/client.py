@@ -279,7 +279,12 @@ class InternetData:
 
         def call() -> Result:
             res = request(
-                lookup_ip, self._client, self._bound(timeout), ip=ip, user_agent=agent or UNSET
+                lookup_ip,
+                self._client,
+                self._bound(timeout),
+                decode=False,
+                ip=ip,
+                user_agent=agent or UNSET,
             )
             return parse_body(res, to_result)
 
@@ -297,7 +302,7 @@ class InternetData:
         call_retries(retries)
 
         def call() -> AsnResult:
-            res = request(lookup_asn, self._client, self._bound(timeout), asn=asn)
+            res = request(lookup_asn, self._client, self._bound(timeout), decode=False, asn=asn)
             return parse_body(res, to_asn_result)
 
         return raise_if_capped(self._retrying(call, self._retries if retries is None else retries))
@@ -315,7 +320,9 @@ class InternetData:
         call_retries(retries)
 
         def call() -> DomainResult:
-            res = request(lookup_domain, self._client, self._bound(timeout), domain=domain)
+            res = request(
+                lookup_domain, self._client, self._bound(timeout), decode=False, domain=domain
+            )
             return parse_body(res, to_domain_result)
 
         return raise_if_capped(self._retrying(call, self._retries if retries is None else retries))
@@ -346,7 +353,11 @@ class InternetData:
 
         def call() -> Result:
             res = request(
-                lookup_my_ip, self._client, self._bound(timeout), user_agent=agent or UNSET
+                lookup_my_ip,
+                self._client,
+                self._bound(timeout),
+                decode=False,
+                user_agent=agent or UNSET,
             )
             return parse_body(res, to_result)
 
