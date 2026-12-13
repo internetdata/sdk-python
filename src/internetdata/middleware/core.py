@@ -85,6 +85,16 @@ _UNSENT = ("user_agent",)
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 
+def _check_callable(value: object, name: str) -> None:
+    """Refuse an option that is set and cannot be called, where the middleware is built:
+    built, it raised `TypeError` out of every request it saw."""
+    if value is not None and not callable(value):
+        raise TypeError(
+            f"internetdata: {name} must be callable, or None to leave it unset, "
+            f"not {type(value).__name__}"
+        )
+
+
 def names_crawler(agent: str) -> bool:
     """Whether a ``User-Agent`` names a crawler, the only kind of agent whose verdict can
     be ``verified`` or ``spoofed``. It errs toward a match, which costs a lookup."""
@@ -192,6 +202,8 @@ class _Base(Generic[Req]):
         validate(options.block_condition)
         check_timeout(options.timeout)
         check_retries(options.retries)
+        _check_callable(options.ip_selector, "ip_selector")
+        _check_callable(options.skip, "skip")
         if options.allow_bots and user_agent is None:
             raise ValueError(
                 "internetdata: allow_bots needs the request's User-Agent; pass the core a "
@@ -199,7 +211,7 @@ class _Base(Generic[Req]):
             )
         self._options = options
         self._condition = options.block_condition
-        self._selector = options.ip_selector or default_ip_selector
+        self._selector = default_ip_selector if options.ip_selector is None else options.ip_selector
         self._user_agent = user_agent
         self._agents = _CrawlerAgents() if options.allow_bots else None
         self._warned: set[str] = set()
@@ -216,7 +228,9 @@ class _Base(Generic[Req]):
         _warn_once(self._warned, self._options.on_warn, message)
 
     def _resolve(self, request: Req) -> str | Lookup:
-        ip = (self._selector(request) or "").strip()
+        found = self._selector(request)
+        # Anything but text is no address, as an empty answer is none.
+        ip = found.strip() if isinstance(found, str) else ""
         if not ip:
             self._warn(
                 "could not resolve a client address from this request; pass an "
@@ -552,10 +566,14 @@ def _warn_once(warned: set[str], on_warn: Callable[[str], None] | None, message:
     if message in warned:
         return
     warned.add(message)
-    if on_warn is not None:
-        on_warn(message)
-    else:
+    if on_warn is None:
         _log.warning("%s", message)
+        return
+    try:
+        on_warn(message)
+    except Exception:  # noqa: BLE001 - a warning sink that fails must never fail the request
+        _log.warning("%s", message)
+        _log.exception("internetdata: on_warn raised, so the warning above went to the log")
 
 
 @dataclass(frozen=True, slots=True)
