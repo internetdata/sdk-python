@@ -34,6 +34,7 @@ from ._core import (
     POLL_DEADLINE_CAP,
     TRANSFER_CHUNK_BYTES,
     Abandoned,
+    Address,
     AsyncClock,
     Cache,
     Flights,
@@ -48,9 +49,12 @@ from ._core import (
     build_client,
     call_retries,
     check_address,
+    check_addresses,
+    check_asn,
     check_build,
     check_client_concurrency,
     check_concurrency,
+    check_domain,
     check_retries,
     check_timeout,
     check_user_agent,
@@ -176,7 +180,7 @@ class AsyncInternetData:
 
     async def lookup(
         self,
-        ip: str,
+        ip: Address,
         *,
         user_agent: str | None = None,
         retries: float | None = None,
@@ -184,10 +188,11 @@ class AsyncInternetData:
     ) -> Result:
         """What every database says about one address.
 
-        A string that is not an IP address is refused as `bad_request` before anything is
-        sent: look an AS up with `lookup_asn`, and a domain with `lookup_domain`. A bogon is
-        answered locally and never reaches the network. Everything else is
-        served, then cached for this instance. Calls that miss the cache while a request
+        The address is a string or an `ipaddress` address, and an IPv6 one in any spelling is
+        the same address. Anything that is not an IP address is refused as `bad_request`
+        before anything is sent: look an AS up with `lookup_asn`, and a domain with
+        `lookup_domain`. A bogon is answered locally and never reaches the network. Everything
+        else is served, then cached for this instance. Calls that miss the cache while a request
         for their address is in flight, a batch's included, await that request rather than
         sending their own, and take its answer, sent under the options of the call that led
         it. A caller cancelled while it leads one hands it on: a waiter asks again.
@@ -204,14 +209,13 @@ class AsyncInternetData:
         return raise_if_capped(await self._answer(ip, user_agent, retries, timeout))
 
     async def _answer(
-        self, ip: str, user_agent: str | None, retries: float | None, timeout: float | None
+        self, ip: Address, user_agent: str | None, retries: float | None, timeout: float | None
     ) -> Result:
         # Here as well as in _bound: a bogon or a cached answer returns before any request.
         check_timeout(timeout)
         call_retries(retries)
         agent = check_user_agent(user_agent)
-        check_address(ip)
-        ip = carried(ip)
+        ip = carried(check_address(ip))
         if is_bogon(ip):
             return bogon_result(ip)
         key: Key = (ip, agent)
@@ -274,11 +278,13 @@ class AsyncInternetData:
     ) -> AsnResult:
         """What every database says about one autonomous system, by its number.
 
-        Sent as given, and refused by the API as `bad_request` when it cannot read it. Not
-        cached: the cache holds addresses. An answer whose `cap_reached` is true raises
-        `CappedAnswerError`, as `lookup` does.
+        Sent as given, a whole number or its text (`"AS15169"`), and refused by the API as
+        `bad_request` when it cannot read it; anything else is refused as `bad_request` before
+        anything is sent. Not cached: the cache holds addresses. An answer whose `cap_reached`
+        is true raises `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
+        check_asn(asn)
 
         async def call() -> AsnResult:
             res = await request_async(
@@ -296,11 +302,13 @@ class AsyncInternetData:
         """What every database says about one domain.
 
         Sent as given, and refused by the API as `bad_request` when it cannot read it; an
-        internationalized name is answered under its punycode spelling. Not cached: the
-        cache holds addresses. An answer whose `cap_reached` is true raises
-        `CappedAnswerError`, as `lookup` does.
+        internationalized name is answered under its punycode spelling. Anything but a string
+        is refused as `bad_request` before anything is sent. Not cached: the cache holds
+        addresses. An answer whose `cap_reached` is true raises `CappedAnswerError`, as
+        `lookup` does.
         """
         call_retries(retries)
+        check_domain(domain)
 
         async def call() -> DomainResult:
             res = await request_async(
@@ -379,7 +387,7 @@ class AsyncInternetData:
 
     async def lookup_batch(
         self,
-        ips: Iterable[str],
+        ips: Iterable[Address],
         *,
         user_agents: Mapping[str, str] | None = None,
         concurrency: int | None = None,
@@ -387,6 +395,10 @@ class AsyncInternetData:
         timeout: float | None = None,
     ) -> dict[str, Result | InternetDataError]:
         """Look many addresses up in as few requests as possible.
+
+        `ips` is a list of addresses, each a string or an `ipaddress` address, keyed in the
+        answer by its text. A string or bytes passed as the batch, or an entry that is neither
+        a string nor an address, is a `bad_request` for the whole call, with nothing sent.
 
         Bogons are answered locally and cached answers are reused; everything else goes
         to the batch endpoint in chunks of up to 1000 addresses, with at most
@@ -416,7 +428,7 @@ class AsyncInternetData:
         check_timeout(timeout)
         call_retries(retries)
         agents = check_user_agents(user_agents)
-        asked = list(dict.fromkeys(ips))
+        asked = list(dict.fromkeys(check_addresses(ips)))
         unique = list(dict.fromkeys(carried(ip) for ip in asked))
         answers: dict[str, Result | InternetDataError] = {}
         pending: list[str] = []

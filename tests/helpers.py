@@ -22,7 +22,7 @@ import httpx
 import pytest
 
 from internetdata import AsyncInternetData, InternetData, Result
-from internetdata._core import AsyncClock, Clock
+from internetdata._core import Address, AsyncClock, Clock
 
 TESTDATA: dict[str, Any] = json.loads(
     (Path(__file__).resolve().parent.parent / "testdata" / "testdata.json").read_text()
@@ -98,7 +98,7 @@ class ClientAdapter:
     def is_bogon(self, ip: str) -> bool:
         return self.client.is_bogon(ip)
 
-    def lookup(self, ip: str, **kwargs: Any) -> Result:
+    def lookup(self, ip: Address, **kwargs: Any) -> Result:
         return self._call("lookup", ip, **kwargs)  # type: ignore[no-any-return]
 
     def lookup_asn(self, asn: Any, **kwargs: Any) -> Any:

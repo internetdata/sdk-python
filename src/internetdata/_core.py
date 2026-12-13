@@ -17,7 +17,7 @@ import secrets
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import IO, Any, TypeVar, cast
@@ -275,20 +275,81 @@ def check_retries(retries: float) -> float:
     return retries
 
 
-def check_address(ip: str) -> None:
-    """Refuse what is not an IP address before anything is sent. The API answers an AS
-    (`AS15169`) or a domain at the lookup's own path, and that answer is not a lookup's, so
+#: What a lookup takes as an address: its text, or an `ipaddress` address.
+Address = str | ipaddress.IPv4Address | ipaddress.IPv6Address
+
+
+def check_address(ip: object) -> str:
+    """`ip` as the text a request sends, refused as `bad_request` before anything is sent
+    unless it is an IP address: a string that holds one, or an `ipaddress` address (an
+    interface, `8.8.8.8/24`, is an address with a mask, never an address). The API answers an
+    AS (`AS15169`) or a domain at the lookup's own path, and that answer is not a lookup's, so
     sent, it came back as a retried `server_error` the caller could do nothing with."""
     if isinstance(ip, str):
         try:
             ipaddress.ip_address(ip)
-            return
+            return ip
         except ValueError:
             pass
+    elif _is_address_object(ip):
+        return str(ip)
     raise InternetDataError(
         "bad_request",
         f"{ip!r} is not an IP address: look an AS up with lookup_asn, and a domain with "
         "lookup_domain",
+    )
+
+
+def _is_address_object(ip: object) -> bool:
+    return isinstance(ip, ipaddress.IPv4Address | ipaddress.IPv6Address) and not isinstance(
+        ip, ipaddress.IPv4Interface | ipaddress.IPv6Interface
+    )
+
+
+def check_addresses(ips: Iterable[object]) -> list[str]:
+    """A batch's addresses as the text each is sent as, in order, or the `bad_request` for the
+    batch or the entry that is none. A string or bytes is an iterable of the characters or the
+    numbers it holds, so 3.4.2 sent `"8.8.8.8"` as the addresses `8` and `.`. A string that is
+    no address is still sent, for the API to refuse it by its entry."""
+    if isinstance(ips, str | bytes | bytearray) or not isinstance(ips, Iterable):
+        raise InternetDataError(
+            "bad_request",
+            f"a batch takes a list of addresses, not {type(ips).__name__}: "
+            "one address is a list of one, or a call to lookup",
+        )
+    return [_entry(ip) for ip in ips]
+
+
+def _entry(ip: object) -> str:
+    if isinstance(ip, str):
+        return ip
+    if _is_address_object(ip):
+        return str(ip)
+    raise InternetDataError(
+        "bad_request",
+        f"an address must be a string or an ipaddress address, not {type(ip).__name__}",
+    )
+
+
+def check_asn(asn: object) -> int | str:
+    """`asn` as `lookup_asn` sends it, refused as `bad_request` before anything is sent unless
+    it is a whole number or its text (`"AS15169"`, as the API reads it): `None` sent `GET
+    /asn/None` and `True` `/asn/True` (3.4.2, measured 2026-12-13)."""
+    if isinstance(asn, str) or (isinstance(asn, int) and not isinstance(asn, bool)):
+        return asn
+    raise InternetDataError(
+        "bad_request",
+        f"an AS must be a whole number or its text, such as 'AS15169', not {type(asn).__name__}",
+    )
+
+
+def check_domain(domain: object) -> str:
+    """`domain` as `lookup_domain` sends it, refused as `bad_request` before anything is sent
+    unless it is a string: `5` sent `GET /domain/5` (3.4.2, measured 2026-12-13)."""
+    if isinstance(domain, str):
+        return domain
+    raise InternetDataError(
+        "bad_request", f"a domain must be a string, not {type(domain).__name__}"
     )
 
 
@@ -387,7 +448,9 @@ def check_user_agents(user_agents: Mapping[str, str] | None) -> dict[str, str]:
     for ip, agent in user_agents.items():
         checked = check_user_agent(agent)
         if checked is not None:
-            agents[carried(ip)] = checked
+            # A key that is an `ipaddress` address names the entry given as that address.
+            named = str(ip) if _is_address_object(ip) else ip
+            agents[carried(named)] = checked
     return agents
 
 
