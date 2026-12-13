@@ -30,7 +30,7 @@ from ._generated.client import AuthenticatedClient, Client
 from ._generated.models.batch_lookup_request import BatchLookupRequest
 from ._generated.models.batch_lookup_request_user_agents import BatchLookupRequestUserAgents
 from ._generated.types import UNSET, Unset
-from .bogon import unmapped
+from .bogon import carried
 from .errors import CappedAnswerError, InternetDataError, error_from_response, oauth_error_from
 from .models import (
     AsnResult,
@@ -375,7 +375,8 @@ def check_user_agent(user_agent: str | None) -> str | None:
 
 def check_user_agents(user_agents: Mapping[str, str] | None) -> dict[str, str]:
     """A batch's user agents, keyed by each address as the batch sends it (an IPv4-mapped
-    one as the IPv4 it carries), with every empty agent dropped."""
+    one as the IPv4 it carries, an IPv6 one in its canonical text), with every empty agent
+    dropped."""
     if user_agents is None:
         return {}
     if not isinstance(user_agents, Mapping):
@@ -386,7 +387,7 @@ def check_user_agents(user_agents: Mapping[str, str] | None) -> dict[str, str]:
     for ip, agent in user_agents.items():
         checked = check_user_agent(agent)
         if checked is not None:
-            agents[unmapped(ip)] = checked
+            agents[carried(ip)] = checked
     return agents
 
 

@@ -67,6 +67,26 @@ def unmapped(ip: str) -> str:
     return ip
 
 
+def carried(ip: str) -> str:
+    """The address `ip` stands for, as the text a lookup caches, shares a request on and
+    sends: an IPv4-mapped address as the IPv4 address it carries, any other IPv6 address in
+    its canonical text (RFC 5952: lowercase, no leading zeros, the first longest run of two
+    or more zero groups as ``::``), since each spelling of one address would be an entry and
+    a request of its own. An IPv4 address, an address with a zone (``fe80::1%eth0``) and a
+    string that is no address are as given. So is a bogon, whose answer carries that text.
+    """
+    text = unmapped(ip)
+    if is_bogon(text):
+        return text
+    try:
+        addr = ipaddress.ip_address(text)
+    except ValueError:
+        return text
+    if isinstance(addr, ipaddress.IPv6Address) and addr.scope_id is None:
+        return str(addr)
+    return text
+
+
 def bogon_result(ip: str) -> Result:
     """The answer a bogon gets, in the shape the API answers one on a paid plan: every
     flag present and false, every detail object present and empty (Web IP's list empty),

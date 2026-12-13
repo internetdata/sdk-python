@@ -82,7 +82,7 @@ from ._generated.api.entitlement import my_entitlement
 from ._generated.api.lookup import lookup_asn, lookup_batch, lookup_domain, lookup_ip, lookup_my_ip
 from ._generated.client import AuthenticatedClient
 from ._generated.types import UNSET
-from .bogon import bogon_result, is_bogon, unmapped
+from .bogon import bogon_result, carried, is_bogon
 from .errors import InternetDataError, OauthError, OauthExpiredTokenError
 from .models import (
     AsnResult,
@@ -235,7 +235,7 @@ class InternetData:
         call_retries(retries)
         agent = check_user_agent(user_agent)
         check_address(ip)
-        ip = unmapped(ip)
+        ip = carried(ip)
         if is_bogon(ip):
             return bogon_result(ip)
         key: Key = (ip, agent)
@@ -433,7 +433,7 @@ class InternetData:
         call_retries(retries)
         agents = check_user_agents(user_agents)
         asked = list(dict.fromkeys(ips))
-        unique = list(dict.fromkeys(unmapped(ip) for ip in asked))
+        unique = list(dict.fromkeys(carried(ip) for ip in asked))
         answers: dict[str, Result | InternetDataError] = {}
         pending: list[str] = []
         for ip in unique:
@@ -494,7 +494,7 @@ class InternetData:
                 except InternetDataError as err:
                     answers[ip] = err
         raise_capped_entries(answers)
-        return {ip: answers[unmapped(ip)] for ip in asked}
+        return {ip: answers[carried(ip)] for ip in asked}
 
     def close(self) -> None:
         self._client.get_httpx_client().close()

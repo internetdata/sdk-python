@@ -20,7 +20,7 @@ from cachetools import TLRUCache
 
 from .._core import DEFAULT_BASE_URL, check_retries, check_timeout
 from ..aio import AsyncInternetData
-from ..bogon import is_bogon
+from ..bogon import carried, is_bogon
 from ..client import InternetData
 from ..errors import InternetDataError
 from ..models import Result
@@ -239,13 +239,15 @@ class _Base(Generic[Req]):
 
     def _claim(self, ip: str, request: Req) -> _Claim | None:
         """What this request's lookup sends, None where ``allow_bots`` is off or the
-        request's ``User-Agent`` names no crawler, an absent or an empty one included."""
+        request's ``User-Agent`` names no crawler, an absent or an empty one included. The
+        address's bound is kept under the text the client caches it as, so every spelling of
+        one address shares it."""
         if self._agents is None or self._user_agent is None:
             return None
         header = self._user_agent(request)
         if not header or not names_crawler(header):
             return None
-        return _Claim(self._agents.agent_for(ip, header))
+        return _Claim(self._agents.agent_for(carried(ip), header))
 
     def _decide(self, ip: str, result: Result, claim: _Claim | None) -> Lookup:
         # With allow_bots on, a request that sent no agent has no verdict to lack.
