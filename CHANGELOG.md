@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.4.3 - 2026-12-13
+
+### Fixes
+
+- Middleware: refuse a skip or a client-address selector that cannot be called where it is built ([`c3c78b3`](https://github.com/internetdata/sdk-python/commit/c3c78b395f7d4b78a2d3e778abb366707528a714))
+- Refuse what is not an address, an AS or a domain before sending, and take ipaddress addresses in a batch ([`90cd9de`](https://github.com/internetdata/sdk-python/commit/90cd9de71d14f360743321d1d5436cf59bff0c77))
+- Cache: one entry for every spelling of an IPv6 address ([`a16e298`](https://github.com/internetdata/sdk-python/commit/a16e2986e8c8560ccb57a90d4ad26a14272e1703))
+- Read an optional member sent as null as absent on every call ([`d49f912`](https://github.com/internetdata/sdk-python/commit/d49f912c8303a371bd19e39339d21cf18b844ae7))
+- Spec 2026.12.12.2: two response examples follow what the API answers ([`c6a07d2`](https://github.com/internetdata/sdk-python/commit/c6a07d23dc017beb267b12988df3b4026aea99bf))
+- Middleware: allow_bots sends the User-Agent of 4 more named crawlers ([`9d47c1c`](https://github.com/internetdata/sdk-python/commit/9d47c1c91b6478be61f56d2d700fdc63fa0568b5))
+
 ## 3.4.2 - 2026-12-12
 
 ### Fixes

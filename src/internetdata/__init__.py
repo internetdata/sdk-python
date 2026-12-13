@@ -96,7 +96,7 @@ from .models import (
     Whois,
 )
 
-__version__ = "3.4.2"
+__version__ = "3.4.3"
 
 __all__ = [
     "DATABASE_FORMATS",
