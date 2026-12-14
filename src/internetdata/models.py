@@ -504,9 +504,10 @@ class IspproxyDetail:
 
     `provider` is empty where the address is unattributed. `confidence` is `high` where a
     proxy service is known to sell or run the address, `medium` where it runs as a proxy
-    server whose seller is not known, `low` where it shares a leased block with such
-    addresses; one the API adds after this release comes back as the string served. Unlike
-    `ProxyDetail` there are no hit counts.
+    server that no proxy service is confirmed to sell (`provider`, where set, names the
+    likely one), `low` where it shares a leased block with such addresses; one the API adds
+    after this release comes back as the string served. Unlike `ProxyDetail` there are no
+    hit counts.
     """
 
     provider: str | None = None
