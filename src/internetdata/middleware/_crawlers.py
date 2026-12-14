@@ -2,6 +2,7 @@
 # Lowercase substrings, one of which a crawler's ASCII-lowercased User-Agent contains.
 
 CRAWLER_TERMS: tuple[str, ...] = (
+    "(nava/",
     "+http",
     "accessstatus",
     "adretriever",
@@ -96,6 +97,8 @@ CRAWLER_TERMS: tuple[str, ...] = (
     "sansec security monitor",
     "screaming frog",
     "securityheaders",
+    "semonto/",
+    "sendcloud/",
     "shopify-captain-hook",
     "simpay-ipn",
     "sistrix optimizer",
@@ -103,7 +106,9 @@ CRAWLER_TERMS: tuple[str, ...] = (
     "skypeuripreview",
     "slack-imgproxy",
     "slurp",
+    "snipcart/",
     "sogou",
+    "solarwinds/",
     "spider",
     "stape",
     "statuscake",
