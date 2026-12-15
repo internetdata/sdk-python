@@ -17,7 +17,7 @@ Requires Python 3.11 or newer. Type hints are included, and the package ships `p
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup raises `quota_exceeded` until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup raises `quota_exceeded` until the quota resets. A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```python
 import os
@@ -39,9 +39,9 @@ with InternetData(os.environ["INTERNETDATA_API_KEY"]) as client:
     print(client.lookup("146.70.116.130").asn.name)
 ```
 
-### On the Data plan
+### On a paid plan
 
-The Data plan answers every field: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the company and its abuse contact, the WHOIS records and more, at the volume you need ([pricing](https://internetdata.io/pricing)). The same call and the same key, with more in the answer:
+A paid plan answers more: the VPN, proxy, hosting and CDN flags, the detail behind each flag, the city, the company and its abuse contact, the WHOIS records and more, each on a plan that includes it, at the volume you need ([pricing](https://internetdata.io/pricing)). The same call and the same key, with more in the answer:
 
 ```python
 result = client.lookup("146.70.116.130")
@@ -52,7 +52,9 @@ print(result.company.name)        # who uses the address
 print(result.bot.agents)          # ('Googlebot',) for a crawler's address
 ```
 
-`is_ispproxy` and `ispproxy` are the Data plan's too: an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy (`is_dcproxy`). `ispproxy` names the proxy network where one is known and how sure we are (`confidence`: `high`, `medium` or `low`), and is empty when `is_ispproxy` is false.
+A member your plan does not include reads `None`, the company and the bot detail among them, so check before reading into one.
+
+`is_ispproxy` and `ispproxy` are on a paid plan that includes them too: an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy (`is_dcproxy`). `ispproxy` names the proxy network where one is known and how sure we are (`confidence`: `high`, `medium` or `low`), and is empty when `is_ispproxy` is false.
 
 ### Async
 
@@ -85,8 +87,8 @@ Same answer `lookup` would give for that address, and it counts against your org
 
 ```python
 acct = client.my_entitlement()
-print(acct.plan.key)          # data_4
-print(acct.plan.name)         # Data, the name to show
+print(acct.plan.key)          # the plan's key, never renamed
+print(acct.plan.name)         # the name to show
 print(acct.usage.requests)    # 580
 print(acct.usage.window_end)  # when the quota resets
 ```
@@ -119,7 +121,7 @@ results = client.lookup_batch(many_ips, concurrency=4, retries=4, timeout=30)
 
 ### Is that crawler who it says it is?
 
-Pass the `User-Agent` the visitor sent, and on a paid plan the answer's `user_agent` says which client it names and whether this address is it: `verified` when its operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. A batch takes a map from address to agent, and an address with none sends none. A free key's answer never carries `user_agent`.
+Pass the `User-Agent` the visitor sent, and on a paid plan that includes it the answer's `user_agent` says which client it names and whether this address is it: `verified` when its operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. A batch takes a map from address to agent, and an address with none sends none. A free key's answer never carries `user_agent`.
 
 ```python
 result = client.lookup("66.249.66.1", user_agent=request_user_agent)
@@ -167,7 +169,7 @@ result.is_bogon   # True
 result.is_vpn     # False
 ```
 
-The answer has the shape the API gives a bogon on a paid plan, whatever your plan, so don't read your plan off it. The check is available on the client, which is handy when your inputs are addresses anyway:
+The answer has the widest shape the API gives, whatever your plan, so don't read your plan off it. The check is available on the client, which is handy when your inputs are addresses anyway:
 
 ```python
 client.is_bogon("10.0.0.1")   # True
@@ -192,7 +194,7 @@ domain = client.lookup_domain("example.com")
 print(domain.is_registered, domain.has_mx)   # True True
 ```
 
-On a paid plan an AS answer also carries its Whois record, its counts, every prefix it announces, its rank, Tier 1 flag, upstreams, peers and downstreams, and the domains it hosts, and a domain answer its DNS records, the network announcing each of its addresses, the other domains on its first IPv4 address, its organization's IP ranges and the domains they are listed under, `is_disposable`, what its home page says and links to, and the domains whose home page redirects or links to it. Neither is cached, and neither goes through the batch. `lookup` takes addresses alone, and refuses an AS or a domain with a `bad_request` before sending anything.
+On a paid plan an AS answer also carries more, each on a plan that includes it: its Whois record, its counts, every prefix it announces, its rank, Tier 1 flag, upstreams, peers and downstreams, and the domains it hosts. A domain answer carries its DNS records, the network announcing each of its addresses, the other domains on its first IPv4 address, its organization's IP ranges and the domains they are listed under, `is_disposable`, what its home page says and links to, and the domains whose home page redirects or links to it, each on a plan that includes it. Neither is cached, and neither goes through the batch. `lookup` takes addresses alone, and refuses an AS or a domain with a `bad_request` before sending anything.
 
 ### Errors
 

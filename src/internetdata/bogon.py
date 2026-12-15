@@ -88,7 +88,7 @@ def carried(ip: str) -> str:
 
 
 def bogon_result(ip: str) -> Result:
-    """The answer a bogon gets, in the shape the API answers one on a paid plan: every
+    """The answer a bogon gets, in the widest shape the API answers in: every
     flag present and false, every detail object present and empty (Web IP's list empty),
     `location`, `asn`, `company`, `abuse`, `whois` and `rwhois` with every field empty,
     `hostname` empty, `reverse_ip` and its deprecated twin `hosted_domains` 0 with no domains, and

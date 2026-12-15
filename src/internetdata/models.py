@@ -628,8 +628,8 @@ class BitTorrentDetail:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BotDetail:
-    """Whose bot uses the address, from Bot IP, on a paid plan's answers. Empty (every field
-    `None`) when `is_bot` is false.
+    """Whose bot uses the address, from Bot IP, on the answers of a paid plan that includes it.
+    Empty (every field `None`) when `is_bot` is false.
 
     `provider` (its ID in Bot Provider) and `provider_name` name the bot's operator, or, for
     an address that is not verified, the operator its claim named: empty where none is known.
@@ -696,7 +696,8 @@ class Location:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Asn:
     """The network announcing the address, from IP ASN, on every answer: `asn` is 0 where
-    none does. `type` is a paid plan's: an answer without it, as a free key's is, reads None."""
+    none does. `type` is on a paid plan that includes it: an answer without it, as a free key's
+    is, reads None."""
 
     asn: int
     name: str
@@ -712,8 +713,8 @@ class Asn:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Company:
-    """Who uses the address, from IP Company, on a paid plan's answer. An answer without it
-    reads None on `Result.company`."""
+    """Who uses the address, from IP Company, on the answer of a paid plan that includes it. An
+    answer without it reads None on `Result.company`."""
 
     name: str
     domain: str
@@ -723,8 +724,8 @@ class Company:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AbuseContact:
-    """Where to report abuse from the address, from IP Abuse Contact, on a paid plan's answer.
-    An answer without it reads None on `Result.abuse`."""
+    """Where to report abuse from the address, from IP Abuse Contact, on the answer of a paid plan
+    that includes it. An answer without it reads None on `Result.abuse`."""
 
     email: str
     name: str | None = None
@@ -822,8 +823,8 @@ class Result:
     is_hosting: bool | None = None
     is_cdn: bool | None = None
     is_anycast: bool
-    #: `is_carrier` to `is_bittorrent`, and `is_bot` below, are on a paid plan. An answer
-    #: without one, as a free key's is, reads None here.
+    #: `is_carrier` to `is_bittorrent`, and `is_bot` below, are on a paid plan that includes
+    #: them. An answer without one, as a free key's is, reads None here.
     is_carrier: bool | None = field(default=None, metadata=_NEVER_NULL)
     is_satellite: bool | None = field(default=None, metadata=_NEVER_NULL)
     is_ssh: bool | None = field(default=None, metadata=_NEVER_NULL)
@@ -851,7 +852,8 @@ class Result:
 
     location: Location
     asn: Asn
-    #: `company` and `abuse` are on a paid plan. An answer without one reads None here.
+    #: `company` and `abuse` are on a paid plan that includes them. An answer without one reads
+    #: None here.
     company: Company | None = field(default=None, metadata=_NEVER_NULL)
     hostname: str
     abuse: AbuseContact | None = field(default=None, metadata=_NEVER_NULL)
@@ -868,9 +870,9 @@ class Result:
     cap_reached: bool | None = None
 
     #: Whether an automated client, a crawler, a monitor, a scanner or a webhook sender, uses
-    #: the address. On a paid plan.
+    #: the address. On a paid plan that includes it.
     is_bot: bool | None = field(default=None, metadata=_NEVER_NULL)
-    #: Whose bot it is, on a paid plan's answers: empty when `is_bot` is
+    #: Whose bot it is, on the answers of a paid plan that includes it: empty when `is_bot` is
     #: false, None where your plan does not include it.
     bot: BotDetail | None = None
     #: On the answer of a paid plan that includes it, to a lookup that sent a user agent:
@@ -879,11 +881,11 @@ class Result:
     user_agent: UserAgentVerdict | None = None
 
     #: Whether the address is an ISP proxy: a proxy server in a datacenter, on address space an
-    #: internet service provider registers or announces. On a paid plan; None on an answer
-    #: without it, as a free key's is.
+    #: internet service provider registers or announces. On a paid plan that includes it; None
+    #: on an answer without it, as a free key's is.
     is_ispproxy: bool | None = field(default=None, metadata=_NEVER_NULL)
-    #: The ISP proxy's row, on a paid plan's answers: empty when `is_ispproxy` is false, None
-    #: where your plan does not include it.
+    #: The ISP proxy's row, on the answers of a paid plan that includes it: empty when
+    #: `is_ispproxy` is false, None where your plan does not include it.
     ispproxy: IspproxyDetail | None = field(default=None, metadata=_NEVER_NULL)
 
     raw: dict[str, Any] = field(default_factory=dict)

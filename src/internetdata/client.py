@@ -124,7 +124,7 @@ class InternetData:
 
     `api_key` is your API key: create a free one in the console at https://app.internetdata.io.
     A free key answers the basics on its organization's quota, then each lookup raises
-    `quota_exceeded` until the quota resets; the Data plan answers every field
+    `quota_exceeded` until the quota resets; a paid plan answers more
     (https://internetdata.io/pricing). A batch needs a paid plan, and the databases a key
     carrying the `db.download` scope.
 
