@@ -82,15 +82,16 @@ def sync_detailed(
 ) -> Response[DomainLookupResponse | LookupError_]:
     """Domain lookup
 
-     Answers what InternetData knows about one domain from its latest snapshots: on every plan
-    whether it is registered and which DNS record types it has; on a paid one the records themselves, up
-    to
-    100 a type, the network announcing each address, the other domains on its first IPv4 address, the
-    domains naming it their nameserver or mail server, the company IP Company names by it, the
-    organization's
-    IP ranges, whether it is a disposable email domain, what its home page says of itself and links to,
-    and the domains whose home page
-    redirects or links to it. An internationalized name is answered under its punycode spelling.
+     Answers what InternetData knows about one domain from its latest snapshots: on every plan whether it
+    is registered and which DNS record types it has; from the starter tier the records themselves, up to
+    100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
+    tier
+    the network announcing each address, the other domains on its first IPv4 address, the domains naming
+    it
+    their nameserver or mail server, what its home page says of itself and links to, and the domains
+    whose
+    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    internationalized name is answered under its punycode spelling.
 
     Args:
         domain (str):
@@ -121,15 +122,16 @@ def sync(
 ) -> DomainLookupResponse | LookupError_ | None:
     """Domain lookup
 
-     Answers what InternetData knows about one domain from its latest snapshots: on every plan
-    whether it is registered and which DNS record types it has; on a paid one the records themselves, up
-    to
-    100 a type, the network announcing each address, the other domains on its first IPv4 address, the
-    domains naming it their nameserver or mail server, the company IP Company names by it, the
-    organization's
-    IP ranges, whether it is a disposable email domain, what its home page says of itself and links to,
-    and the domains whose home page
-    redirects or links to it. An internationalized name is answered under its punycode spelling.
+     Answers what InternetData knows about one domain from its latest snapshots: on every plan whether it
+    is registered and which DNS record types it has; from the starter tier the records themselves, up to
+    100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
+    tier
+    the network announcing each address, the other domains on its first IPv4 address, the domains naming
+    it
+    their nameserver or mail server, what its home page says of itself and links to, and the domains
+    whose
+    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    internationalized name is answered under its punycode spelling.
 
     Args:
         domain (str):
@@ -155,15 +157,16 @@ async def asyncio_detailed(
 ) -> Response[DomainLookupResponse | LookupError_]:
     """Domain lookup
 
-     Answers what InternetData knows about one domain from its latest snapshots: on every plan
-    whether it is registered and which DNS record types it has; on a paid one the records themselves, up
-    to
-    100 a type, the network announcing each address, the other domains on its first IPv4 address, the
-    domains naming it their nameserver or mail server, the company IP Company names by it, the
-    organization's
-    IP ranges, whether it is a disposable email domain, what its home page says of itself and links to,
-    and the domains whose home page
-    redirects or links to it. An internationalized name is answered under its punycode spelling.
+     Answers what InternetData knows about one domain from its latest snapshots: on every plan whether it
+    is registered and which DNS record types it has; from the starter tier the records themselves, up to
+    100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
+    tier
+    the network announcing each address, the other domains on its first IPv4 address, the domains naming
+    it
+    their nameserver or mail server, what its home page says of itself and links to, and the domains
+    whose
+    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    internationalized name is answered under its punycode spelling.
 
     Args:
         domain (str):
@@ -192,15 +195,16 @@ async def asyncio(
 ) -> DomainLookupResponse | LookupError_ | None:
     """Domain lookup
 
-     Answers what InternetData knows about one domain from its latest snapshots: on every plan
-    whether it is registered and which DNS record types it has; on a paid one the records themselves, up
-    to
-    100 a type, the network announcing each address, the other domains on its first IPv4 address, the
-    domains naming it their nameserver or mail server, the company IP Company names by it, the
-    organization's
-    IP ranges, whether it is a disposable email domain, what its home page says of itself and links to,
-    and the domains whose home page
-    redirects or links to it. An internationalized name is answered under its punycode spelling.
+     Answers what InternetData knows about one domain from its latest snapshots: on every plan whether it
+    is registered and which DNS record types it has; from the starter tier the records themselves, up to
+    100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
+    tier
+    the network announcing each address, the other domains on its first IPv4 address, the domains naming
+    it
+    their nameserver or mail server, what its home page says of itself and links to, and the domains
+    whose
+    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    internationalized name is answered under its punycode spelling.
 
     Args:
         domain (str):

@@ -94,7 +94,8 @@ def sync_detailed(
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
     decided by the presented key: on the free plan the fields in the address table's free column, on a
-    paid plan every field. The path also takes `AS15169` or a domain, as internetdata.io's pages do,
+    paid plan its field tier's. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
     and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:
@@ -131,7 +132,8 @@ def sync(
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
     decided by the presented key: on the free plan the fields in the address table's free column, on a
-    paid plan every field. The path also takes `AS15169` or a domain, as internetdata.io's pages do,
+    paid plan its field tier's. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
     and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:
@@ -163,7 +165,8 @@ async def asyncio_detailed(
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
     decided by the presented key: on the free plan the fields in the address table's free column, on a
-    paid plan every field. The path also takes `AS15169` or a domain, as internetdata.io's pages do,
+    paid plan its field tier's. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
     and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:
@@ -198,7 +201,8 @@ async def asyncio(
 
      Answers what every database says about one IPv4 or IPv6 address. Which fields come back is
     decided by the presented key: on the free plan the fields in the address table's free column, on a
-    paid plan every field. The path also takes `AS15169` or a domain, as internetdata.io's pages do,
+    paid plan its field tier's. The path also takes `AS15169` or a domain, as internetdata.io's pages
+    do,
     and then answers as `GET /asn/{asn}` or `GET /domain/{domain}` would.
 
     Args:

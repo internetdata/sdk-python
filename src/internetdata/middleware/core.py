@@ -181,8 +181,8 @@ class Options(Generic[Req]):
     #: ``MAX_AGENTS_PER_ADDRESS`` crawler agents an hour: past those, the lookup sends none,
     #: and the request passes as a crawler only where the answer's ``bot.verified`` is true.
     #: Off by default, so the cache keeps one answer per address rather than one per agent.
-    #: Only a paid plan's answer carries the verdict: a free key's answer or a bogon peer
-    #: never gets one, and lets nothing through.
+    #: Only the answer of a paid plan that includes it carries the verdict: a free key's answer
+    #: or a bogon peer never gets one, and lets nothing through.
     allow_bots: bool = False
     _warned: set[str] = field(default_factory=set, repr=False)
 

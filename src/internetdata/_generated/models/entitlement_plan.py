@@ -17,13 +17,13 @@ class EntitlementPlan:
     Attributes:
         key (str): The plan the organization is on, as an identifier that is never
             renamed or reused: `free` for the free plan, or a paid plan's key.
-            Compare against it and show `name`. The Data plan is a key
-            per quota (`data_1`, `data_2` and on), each named Data.
-             Example: data_4.
+            Compare against it and show `name`. A paid plan is a key per
+            quota, every quota's key carrying its plan's `name`.
+             Example: starter_4.
         name (str): The plan's name, as the site and console show it: `Free` for
             the free plan. Show this rather than a name built from `key`: a
             plan's name can change, and its key never does.
-             Example: Data.
+             Example: Starter.
         tier (EntitlementPlanTier): The field tier, which decides how much of a lookup answer comes
             back; `free` is the free plan's. This list never gains a value: a
             new plan reports one of these. What each tier includes is documented

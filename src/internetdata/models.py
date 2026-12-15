@@ -654,8 +654,8 @@ class BotDetail:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UserAgentVerdict:
     """The agent a request's user agent names, and whether the address bears it out. Only on
-    a paid plan's answer to a lookup that sent a user agent; a bogon, answered locally,
-    carries none."""
+    the answer of a paid plan that includes it, to a lookup that sent a user agent; a bogon,
+    answered locally, carries none."""
 
     #: The agent it names, such as `Googlebot` or `Chrome`; `Unknown` where it names none.
     agent: str
@@ -873,8 +873,9 @@ class Result:
     #: Whose bot it is, on a paid plan's answers: empty when `is_bot` is
     #: false, None where your plan does not include it.
     bot: BotDetail | None = None
-    #: On a paid plan's answer to a lookup that sent a user agent: whose bot it names, and
-    #: whether this address is it. None when no agent was sent or the plan lacks it.
+    #: On the answer of a paid plan that includes it, to a lookup that sent a user agent:
+    #: whose bot it names, and whether this address is it. None when no agent was sent or the
+    #: plan lacks it.
     user_agent: UserAgentVerdict | None = None
 
     #: Whether the address is an ISP proxy: a proxy server in a datacenter, on address space an
@@ -933,9 +934,11 @@ class AsnHostedDomains:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AsnResult:
-    """What an AS lookup answers: its registration on every plan, and on a paid one its
-    ASN Whois record, its counts and every prefix it announces. None is "not in your plan",
-    as on `Result`. An AS no database knows answers its number with empty values."""
+    """What an AS lookup answers: its registration on every plan, and on a paid plan more, by
+    what the plan includes: its ASN Whois record, its counts and every prefix it announces,
+    then its rank, Tier 1 flag, upstreams, peers and downstreams, and the domains it hosts.
+    None is "not in your plan", as on `Result`. An AS no database knows answers its number
+    with empty values."""
 
     asn: int
     name: str
@@ -1178,12 +1181,12 @@ class DomainBacklinks:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DomainResult:
     """What a domain lookup answers: on every plan whether it is registered and which DNS
-    record types it has; on a paid one the records, the network announcing each address,
-    the other domains on its first IPv4 address, the organization's IP ranges, whether it
-    is a disposable email domain, its home page, and the domains whose home page redirects
-    or links to it; also the domains naming it their nameserver (`reverse_ns`) or mail server
-    (`reverse_mx`), and the company IP Company names by it (`company`). None is "not in your
-    plan", as on `Result`."""
+    record types it has; on a paid plan more, by what the plan includes: the records, the
+    organization's IP ranges and whether it is a disposable email domain, then the network
+    announcing each address, the other domains on its first IPv4 address, the domains naming
+    it their nameserver (`reverse_ns`) or mail server (`reverse_mx`), its home page, and the
+    domains whose home page redirects or links to it, then the company IP Company names by
+    it (`company`). None is "not in your plan", as on `Result`."""
 
     domain: str
     is_registered: bool

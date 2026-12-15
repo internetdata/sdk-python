@@ -82,12 +82,15 @@ def sync_detailed(
 ) -> Response[AsnLookupResponse | LookupError_]:
     """ASN lookup
 
-     Answers what InternetData knows about one autonomous system: its registration on every plan,
-    and on a paid one its ASN Whois record, every prefix it announces in global BGP, with RPKI status,
-    up to 20000 per address family, its rank, Tier 1 flag, upstreams, peers and downstreams from ASN
-    Extended, up to 20000 each (the counts beside them are always whole), and the domains it hosts. An
-    AS no
-    database knows answers its number with empty values.
+     Answers what InternetData knows about one autonomous system: its registration on every plan; from
+    the
+    starter tier its ASN Whois record and every prefix it announces in global BGP, with RPKI status, up
+    to
+    20000 per address family; from the scale tier its rank, Tier 1 flag, upstreams, peers and
+    downstreams
+    from ASN Extended, up to 20000 each (the counts beside them are always whole), and the domains it
+    hosts.
+    An AS no database knows answers its number with empty values.
 
     Args:
         asn (str):
@@ -118,12 +121,15 @@ def sync(
 ) -> AsnLookupResponse | LookupError_ | None:
     """ASN lookup
 
-     Answers what InternetData knows about one autonomous system: its registration on every plan,
-    and on a paid one its ASN Whois record, every prefix it announces in global BGP, with RPKI status,
-    up to 20000 per address family, its rank, Tier 1 flag, upstreams, peers and downstreams from ASN
-    Extended, up to 20000 each (the counts beside them are always whole), and the domains it hosts. An
-    AS no
-    database knows answers its number with empty values.
+     Answers what InternetData knows about one autonomous system: its registration on every plan; from
+    the
+    starter tier its ASN Whois record and every prefix it announces in global BGP, with RPKI status, up
+    to
+    20000 per address family; from the scale tier its rank, Tier 1 flag, upstreams, peers and
+    downstreams
+    from ASN Extended, up to 20000 each (the counts beside them are always whole), and the domains it
+    hosts.
+    An AS no database knows answers its number with empty values.
 
     Args:
         asn (str):
@@ -149,12 +155,15 @@ async def asyncio_detailed(
 ) -> Response[AsnLookupResponse | LookupError_]:
     """ASN lookup
 
-     Answers what InternetData knows about one autonomous system: its registration on every plan,
-    and on a paid one its ASN Whois record, every prefix it announces in global BGP, with RPKI status,
-    up to 20000 per address family, its rank, Tier 1 flag, upstreams, peers and downstreams from ASN
-    Extended, up to 20000 each (the counts beside them are always whole), and the domains it hosts. An
-    AS no
-    database knows answers its number with empty values.
+     Answers what InternetData knows about one autonomous system: its registration on every plan; from
+    the
+    starter tier its ASN Whois record and every prefix it announces in global BGP, with RPKI status, up
+    to
+    20000 per address family; from the scale tier its rank, Tier 1 flag, upstreams, peers and
+    downstreams
+    from ASN Extended, up to 20000 each (the counts beside them are always whole), and the domains it
+    hosts.
+    An AS no database knows answers its number with empty values.
 
     Args:
         asn (str):
@@ -183,12 +192,15 @@ async def asyncio(
 ) -> AsnLookupResponse | LookupError_ | None:
     """ASN lookup
 
-     Answers what InternetData knows about one autonomous system: its registration on every plan,
-    and on a paid one its ASN Whois record, every prefix it announces in global BGP, with RPKI status,
-    up to 20000 per address family, its rank, Tier 1 flag, upstreams, peers and downstreams from ASN
-    Extended, up to 20000 each (the counts beside them are always whole), and the domains it hosts. An
-    AS no
-    database knows answers its number with empty values.
+     Answers what InternetData knows about one autonomous system: its registration on every plan; from
+    the
+    starter tier its ASN Whois record and every prefix it announces in global BGP, with RPKI status, up
+    to
+    20000 per address family; from the scale tier its rank, Tier 1 flag, upstreams, peers and
+    downstreams
+    from ASN Extended, up to 20000 each (the counts beside them are always whole), and the domains it
+    hosts.
+    An AS no database knows answers its number with empty values.
 
     Args:
         asn (str):

@@ -222,8 +222,8 @@ class InternetData:
         it.
 
         `user_agent` is the `User-Agent` of the client that came from this address: on a
-        paid plan the answer's `user_agent` then says whose bot it names and whether this
-        address is it. The empty string sends none. An answer to one is cached apart from
+        paid plan that includes it, the answer's `user_agent` then says whose bot it names
+        and whether this address is it. The empty string sends none. An answer to one is cached apart from
         the address's plain answer and from another agent's, and a bogon carries none.
 
         An answer whose `cap_reached` is true (none does today) raises `CappedAnswerError`
