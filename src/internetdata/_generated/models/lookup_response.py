@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from ..models.hosted_domains import HostedDomains
     from ..models.ispproxy_detail import IspproxyDetail
     from ..models.location import Location
+    from ..models.place_detail import PlaceDetail
     from ..models.proxy_detail import ProxyDetail
     from ..models.pubproxy_detail import PubproxyDetail
     from ..models.reverse_ip import ReverseIp
@@ -71,6 +72,8 @@ class LookupResponse:
         is_dns_resolver (bool | Unset): In DNS Resolver IP: an open DNS resolver answered here. On a paid plan.
         is_bittorrent (bool | Unset): In BitTorrent IP: a BitTorrent client was seen here in the last 90 days. On a paid
             plan.
+        is_place (bool | Unset): In IP Place: the address's range serves a place, such as an airport, a hotel or a
+            campus. On a paid plan.
         vpn (ClassDetail | Unset):
         resproxy (ProxyDetail | Unset):
         dcproxy (ProxyDetail | Unset):
@@ -90,6 +93,7 @@ class LookupResponse:
             paid plan.
         dns_resolver (DnsResolverDetail | Unset):
         bittorrent (BitTorrentDetail | Unset):
+        place (PlaceDetail | Unset):
         company (Company | Unset): Who uses the address, from IP Company.
         abuse (AbuseContact | Unset): Where to report abuse, from IP Abuse Contact.
         whois (Whois | Unset): IP Whois's most specific record covering the address. On a paid plan.
@@ -130,6 +134,7 @@ class LookupResponse:
     is_web: bool | Unset = UNSET
     is_dns_resolver: bool | Unset = UNSET
     is_bittorrent: bool | Unset = UNSET
+    is_place: bool | Unset = UNSET
     vpn: ClassDetail | Unset = UNSET
     resproxy: ProxyDetail | Unset = UNSET
     dcproxy: ProxyDetail | Unset = UNSET
@@ -146,6 +151,7 @@ class LookupResponse:
     web: list[WebDetail] | Unset = UNSET
     dns_resolver: DnsResolverDetail | Unset = UNSET
     bittorrent: BitTorrentDetail | Unset = UNSET
+    place: PlaceDetail | Unset = UNSET
     company: Company | Unset = UNSET
     abuse: AbuseContact | Unset = UNSET
     whois: Whois | Unset = UNSET
@@ -208,6 +214,8 @@ class LookupResponse:
         is_dns_resolver = self.is_dns_resolver
 
         is_bittorrent = self.is_bittorrent
+
+        is_place = self.is_place
 
         vpn: dict[str, Any] | Unset = UNSET
         if not isinstance(self.vpn, Unset):
@@ -275,6 +283,10 @@ class LookupResponse:
         bittorrent: dict[str, Any] | Unset = UNSET
         if not isinstance(self.bittorrent, Unset):
             bittorrent = self.bittorrent.to_dict()
+
+        place: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.place, Unset):
+            place = self.place.to_dict()
 
         company: dict[str, Any] | Unset = UNSET
         if not isinstance(self.company, Unset):
@@ -354,6 +366,8 @@ class LookupResponse:
             field_dict["is_dns_resolver"] = is_dns_resolver
         if is_bittorrent is not UNSET:
             field_dict["is_bittorrent"] = is_bittorrent
+        if is_place is not UNSET:
+            field_dict["is_place"] = is_place
         if vpn is not UNSET:
             field_dict["vpn"] = vpn
         if resproxy is not UNSET:
@@ -386,6 +400,8 @@ class LookupResponse:
             field_dict["dns_resolver"] = dns_resolver
         if bittorrent is not UNSET:
             field_dict["bittorrent"] = bittorrent
+        if place is not UNSET:
+            field_dict["place"] = place
         if company is not UNSET:
             field_dict["company"] = company
         if abuse is not UNSET:
@@ -418,6 +434,7 @@ class LookupResponse:
         from ..models.hosted_domains import HostedDomains
         from ..models.ispproxy_detail import IspproxyDetail
         from ..models.location import Location
+        from ..models.place_detail import PlaceDetail
         from ..models.proxy_detail import ProxyDetail
         from ..models.pubproxy_detail import PubproxyDetail
         from ..models.reverse_ip import ReverseIp
@@ -481,6 +498,8 @@ class LookupResponse:
         is_dns_resolver = d.pop("is_dns_resolver", UNSET)
 
         is_bittorrent = d.pop("is_bittorrent", UNSET)
+
+        is_place = d.pop("is_place", UNSET)
 
         _vpn = d.pop("vpn", UNSET)
         vpn: ClassDetail | Unset
@@ -596,6 +615,13 @@ class LookupResponse:
         else:
             bittorrent = BitTorrentDetail.from_dict(_bittorrent)
 
+        _place = d.pop("place", UNSET)
+        place: PlaceDetail | Unset
+        if isinstance(_place, Unset):
+            place = UNSET
+        else:
+            place = PlaceDetail.from_dict(_place)
+
         _company = d.pop("company", UNSET)
         company: Company | Unset
         if isinstance(_company, Unset):
@@ -674,6 +700,7 @@ class LookupResponse:
             is_web=is_web,
             is_dns_resolver=is_dns_resolver,
             is_bittorrent=is_bittorrent,
+            is_place=is_place,
             vpn=vpn,
             resproxy=resproxy,
             dcproxy=dcproxy,
@@ -690,6 +717,7 @@ class LookupResponse:
             web=web,
             dns_resolver=dns_resolver,
             bittorrent=bittorrent,
+            place=place,
             company=company,
             abuse=abuse,
             whois=whois,

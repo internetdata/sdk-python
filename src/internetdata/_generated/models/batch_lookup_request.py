@@ -24,8 +24,8 @@ class BatchLookupRequest:
         asns (list[str] | Unset): AS numbers, `AS15169` or `15169`; a JSON number reads too.
         domains (list[str] | Unset): Domains.
         user_agents (BatchLookupRequestUserAgents | Unset): Each address's `User-Agent`, keyed by the string it is sent
-            as in `ips`. With every field, that address's answer then carries `user_agent`, as a single lookup's does. Never
-            kept.
+            as in `ips`. From the scale tier, that address's answer then carries `user_agent`, as a single lookup's does.
+            Never kept.
     """
 
     ips: list[str] | Unset = UNSET

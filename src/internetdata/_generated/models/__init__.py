@@ -96,6 +96,7 @@ from .oauth_authorize_response_type import OauthAuthorizeResponseType
 from .oauth_error import OauthError
 from .oauth_metadata import OauthMetadata
 from .oauth_revoke_response_200 import OauthRevokeResponse200
+from .place_detail import PlaceDetail
 from .proxy_detail import ProxyDetail
 from .pubproxy_detail import PubproxyDetail
 from .reverse_asn import ReverseAsn
@@ -208,6 +209,7 @@ __all__ = (
     "OauthError",
     "OauthMetadata",
     "OauthRevokeResponse200",
+    "PlaceDetail",
     "ProxyDetail",
     "PubproxyDetail",
     "ReverseAsn",
