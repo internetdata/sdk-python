@@ -64,6 +64,7 @@ from internetdata.models import (
     Asn,
     Company,
     IspproxyDetail,
+    PlaceDetail,
     _wire_required,
     to_result,
 )
@@ -693,6 +694,27 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
             "ispproxy": {**EVERY_DETAIL["ispproxy"], "provider": 1},
         },
     ),
+    "place null": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "place": None}),
+    "place a list": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "place": []}),
+    "place a string": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "place": "x"}),
+    "is_place null": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "is_place": None}),
+    "is_place a string": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "is_place": "true"}),
+    "a place's category a number": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8", "place": {**EVERY_DETAIL["place"], "category": 1}},
+    ),
+    "a place's latitude a string": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8", "place": {**EVERY_DETAIL["place"], "latitude": "x"}},
+    ),
+    "a place's longitude a numeric string": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8", "place": {**EVERY_DETAIL["place"], "longitude": "1.5"}},
+    ),
+    "a place's latitude a bool": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8", "place": {**EVERY_DETAIL["place"], "latitude": True}},
+    ),
     "web an object": ("lookup", {**PAID, "ip": "8.8.8.8", "web": {}}),
     "a web row empty": ("lookup", {**PAID, "ip": "8.8.8.8", "web": [{}]}),
     "a bittorrent client a number": (
@@ -1141,7 +1163,8 @@ def test_every_member_an_answer_may_leave_out_is_optional_and_a_null_is_refused(
     assert hints["company"] == Company | None
     assert hints["abuse"] == AbuseContact | None
     assert hints["ispproxy"] == IspproxyDetail | None
-    for name in (*LEFT_OUT_FLAGS, *LEFT_OUT_OBJECTS, "ispproxy"):
+    assert hints["place"] == PlaceDetail | None
+    for name in (*LEFT_OUT_FLAGS, *LEFT_OUT_OBJECTS, "ispproxy", "place"):
         assert members[name].default is None, name
         assert members[name].metadata.get("never_null") is True, name
         assert not _wire_required(members[name]), name
@@ -1161,22 +1184,24 @@ def test_a_bogon_carries_every_member_an_answer_may_leave_out() -> None:
     assert bogon.abuse is not None and bogon.abuse.email == ""
     assert bogon.asn.type == ""
     assert bogon.ispproxy == IspproxyDetail()
+    assert bogon.place == PlaceDetail()
 
 
 def test_a_result_and_an_asn_built_by_hand_need_none_of_the_members_added_since_2_17() -> None:
-    """`is_bot`, `bot`, `user_agent`, `is_ispproxy` and `ispproxy` are new, and the AS's `country`
-    and `rpki_status` became required in the spec: building either type by hand without them
-    still builds."""
+    """`is_bot`, `bot`, `user_agent`, `is_ispproxy`, `ispproxy`, `is_place` and `place` are new, and
+    the AS's `country` and `rpki_status` became required in the spec: building either type by hand
+    without them still builds."""
     asn = Asn(asn=0, name="", domain="", type="", prefix="")
     assert (asn.country, asn.rpki_status) == (None, None)
     bogon = bogon_result("10.0.0.1")
-    added = {"is_bot", "bot", "user_agent", "is_ispproxy", "ispproxy"}
+    added = {"is_bot", "bot", "user_agent", "is_ispproxy", "ispproxy", "is_place", "place"}
     kept = {
         f.name: getattr(bogon, f.name) for f in dataclasses.fields(Result) if f.name not in added
     }
     built = Result(**kept)
     assert (built.is_bot, built.bot, built.user_agent) == (None, None, None)
     assert (built.is_ispproxy, built.ispproxy) == (None, None)
+    assert (built.is_place, built.place) == (None, None)
 
 
 @pytest.mark.parametrize("case", list(MALFORMED.values()), ids=list(MALFORMED))
@@ -1263,6 +1288,70 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
         "lookup",
         {**PAID, "ip": "8.8.8.8", "is_ispproxy": False, "ispproxy": {}},
         lambda result: result.is_ispproxy is False and result.ispproxy == IspproxyDetail(),
+    ),
+    "a place served in full": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8"},
+        lambda result: (
+            result.is_place is True
+            and result.place
+            == PlaceDetail(
+                category="airport",
+                name="Heathrow Airport",
+                brand="Heathrow Airport Holdings",
+                latitude=51.4775,
+                longitude=-0.46139,
+                city="West Drayton",
+                country="GB",
+                iata="LHR",
+                confidence="medium",
+            )
+        ),
+    ),
+    "a place with a null point": (
+        "lookup",
+        {
+            **EVERY_DETAIL,
+            "ip": "8.8.8.8",
+            "place": {**EVERY_DETAIL["place"], "latitude": None, "longitude": None},
+        },
+        lambda result: (
+            result.place.latitude is None
+            and result.place.longitude is None
+            and result.place.category == "airport"
+            and result.raw["place"]["latitude"] is None
+        ),
+    ),
+    "a place with no point": (
+        "lookup",
+        {
+            **EVERY_DETAIL,
+            "ip": "8.8.8.8",
+            "place": {
+                key: value
+                for key, value in EVERY_DETAIL["place"].items()
+                if key not in ("latitude", "longitude")
+            },
+        },
+        lambda result: result.place.latitude is None and result.place.longitude is None,
+    ),
+    "a place at the equator and the meridian": (
+        "lookup",
+        {
+            **EVERY_DETAIL,
+            "ip": "8.8.8.8",
+            "place": {**EVERY_DETAIL["place"], "latitude": 0, "longitude": 0.0},
+        },
+        lambda result: (
+            result.place.latitude == 0.0
+            and result.place.longitude == 0.0
+            and isinstance(result.place.latitude, float)
+        ),
+    ),
+    "an empty place under a false flag": (
+        "lookup",
+        {**PAID, "ip": "8.8.8.8", "is_place": False, "place": {}},
+        lambda result: result.is_place is False and result.place == PlaceDetail(),
     ),
     "a range's domain null": (
         "lookup_domain",

@@ -243,6 +243,62 @@ def test_an_isp_proxy_condition_blocks_a_served_true_and_is_a_plan_gap_on_a_free
     assert [message.split(",")[0] for message in by_object] == ["block_condition names ispproxy"]
 
 
+def test_a_place_condition_blocks_a_served_place_and_is_a_plan_gap_on_a_free_answer() -> None:
+    """`is_place` and `place` are a paid answer's: a served true blocks, a served false passes,
+    and the free answer, which carries neither, passes with the plan gap named."""
+    served = ANSWERS["paid-every-detail"]
+    for condition in (
+        {"is_place": True},
+        {"place": {"category": "airport"}},
+        {"place": {"category": ["hotel", "AIRPORT"], "iata": "lhr"}},
+        {"place": {"latitude": {"gte": 51}}},
+    ):
+        blocking = _core(client=_serving(served), block_condition=condition)
+        lookup = blocking.evaluate(Req(ip=served["ip"]))
+        assert lookup is not None and lookup.blocked is True, condition
+        assert lookup.result is not None and lookup.result.is_place is True
+
+    none = _core(
+        client=_serving(PAID), block_condition=[{"is_place": True}, {"place": {"iata": "LHR"}}]
+    )
+    lookup = none.evaluate(Req())
+    assert lookup is not None and lookup.blocked is False
+    assert lookup.result is not None and lookup.result.is_place is False
+
+    warnings: list[str] = []
+    free = _core(client=_serving(FREE), block_condition={"is_place": True}, on_warn=warnings.append)
+    lookup = free.evaluate(Req())
+    assert lookup is not None and lookup.blocked is False
+    assert lookup.result is not None and lookup.result.is_place is None
+    assert [message.split(",")[0] for message in warnings] == ["block_condition names is_place"]
+
+    by_object: list[str] = []
+    gap = _core(
+        client=_serving(FREE),
+        block_condition={"place": {"category": "airport"}},
+        on_warn=by_object.append,
+    )
+    lookup = gap.evaluate(Req())
+    assert lookup is not None and lookup.blocked is False
+    assert [message.split(",")[0] for message in by_object] == ["block_condition names place"]
+
+
+def test_a_place_without_a_point_blocks_on_its_category_and_never_reads_a_point_of_zero() -> None:
+    """A null point is None, so a bound on it never holds, not even `lte` 0, and the place's
+    other members still match."""
+    served = {
+        **ANSWERS["paid-every-detail"],
+        "place": {**ANSWERS["paid-every-detail"]["place"], "latitude": None, "longitude": None},
+    }
+    result = to_result(served)
+    assert matches({"place": {"category": "airport"}}, result) is True
+    assert matches({"is_place": True}, result) is True
+    for bound in ({"lte": 0}, {"gte": 0}, {"gt": -1}, {"lt": 1}):
+        assert matches({"place": {"latitude": bound}}, result) is False, bound
+    assert missing_members({"place": {"category": "airport"}}, result) == []
+    assert missing_members({"place": {"latitude": {"gte": 0}}}, result) == ["place.latitude"]
+
+
 def test_skip_claims_the_request() -> None:
     core = _core(client=_serving(FREE), skip=lambda _: True)
     assert core.evaluate(Req()) is None

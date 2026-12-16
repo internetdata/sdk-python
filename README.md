@@ -56,6 +56,14 @@ A member your plan does not include reads `None`, the company and the bot detail
 
 `is_ispproxy` and `ispproxy` are on a paid plan that includes them too: an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy (`is_dcproxy`). `ispproxy` names the proxy network where one is known and how sure we are (`confidence`: `high`, `medium` or `low`), and is empty when `is_ispproxy` is false.
 
+`is_place` is on a paid plan: whether the address's range serves a place, such as an airport, a hotel or a campus. `place` is on a paid plan that includes it, and names the place (`category`, `name`, `brand`, `city`, `country`, `iata` for an airport, and `confidence`: `high` or `medium`); it is empty when `is_place` is false. A plan that includes the place's own point adds `latitude` and `longitude`, each a float, or `None` where the point is not known, never `0`.
+
+```python
+if result.is_place:
+    print(result.place.category)  # 'airport'
+    print(result.place.iata)      # 'LHR'
+```
+
 ### Async
 
 Everything above works the same way under asyncio, with `AsyncInternetData`:
@@ -394,13 +402,14 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Fields your plan does not include
 
-A free key's answers, the basics, leave out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, included), the city and region, the kind of network the AS runs (`asn.type`), the company and the abuse contact (`company`, `abuse`), the Whois records and the reverse IP domains (`reverse_ip`; `hosted_domains` is its deprecated twin, served beside it until a later major). Every one is `None` when the answer leaves it out, which means "not in your plan" rather than "checked, and no", inside `location` and `asn` too: never `False`, `""` or an empty object. `result.raw` is the answer as served, if you need to tell a member the API sent as `false` from one it left out. A key's answer carries `cap_reached`, false on every answer today: a key past its organization's quota, or a paid key's overage cap, is refused with a `429` rather than answered, and [a capped answer](#a-capped-answer) raises.
+A free key's answers, the basics, leave out the VPN, proxy, hosting, CDN, bot, carrier, satellite, SSH, SMTP, web, DNS resolver, BitTorrent and place flags, the detail behind every flag but Tor's and relay's (`bot`, whose bot uses the address, and `place`, the place the range serves, included), the city and region, the kind of network the AS runs (`asn.type`), the company and the abuse contact (`company`, `abuse`), the Whois records and the reverse IP domains (`reverse_ip`; `hosted_domains` is its deprecated twin, served beside it until a later major). Every one is `None` when the answer leaves it out, which means "not in your plan" rather than "checked, and no", inside `location` and `asn` too: never `False`, `""` or an empty object. `result.raw` is the answer as served, if you need to tell a member the API sent as `false` from one it left out. A key's answer carries `cap_reached`, false on every answer today: a key past its organization's quota, or a paid key's overage cap, is refused with a `429` rather than answered, and [a capped answer](#a-capped-answer) raises.
 
 ```python
 result.flagged("is_hosting")   # False rather than None on a plan without it
 result.is_hosting is None      # True in the basics: not in your plan
 result.is_bot is None          # True in the basics, which leave it out
 result.is_ispproxy is None     # True in the basics, which leave it out
+result.is_place is None        # True in the basics, which leave it out
 result.asn.type is None        # True in the basics, which leave it out
 result.company is None         # True in the basics, which leave `company` out
 result.abuse is None           # True in the basics, which leave `abuse` out

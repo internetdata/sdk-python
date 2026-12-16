@@ -74,6 +74,7 @@ __all__ = [
     "MetadataColumn",
     "OauthMetadata",
     "Outcome",
+    "PlaceDetail",
     "ProxyDetail",
     "PubproxyDetail",
     "Result",
@@ -463,6 +464,7 @@ Flag = Literal[
     "is_bittorrent",
     "is_bot",
     "is_ispproxy",
+    "is_place",
 ]
 
 EntitlementPlanTier = Literal["free", "starter", "scale", "max"]
@@ -624,6 +626,32 @@ class BitTorrentDetail:
     peak_num_ports: int | None = None
     indexer: bool | None = None
     clients: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlaceDetail:
+    """The place an address's range serves, from IP Place, on the answers of a paid plan that
+    includes it: an airport, a hotel, a campus and the like. Empty (every field `None`) when
+    `is_place` is false.
+
+    `category` is one of IP Place's, a list that grows, and `iata` an airport's three-letter
+    code, empty for any other place. `name` and `brand` are empty where not known, `name` also
+    for a place that moves. `city` and `country` are the place's, or the range's where the
+    place's are not known. `confidence` is `high` where the range serves the place named and
+    `medium` where it may serve any of an operator's sites. `latitude` and `longitude` are the
+    place's own point, on a plan that includes it: None where the answer leaves them out and
+    where the API serves `null` for a place whose point it does not know, never 0.
+    """
+
+    category: str | None = None
+    name: str | None = None
+    brand: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    city: str | None = None
+    country: str | None = None
+    iata: str | None = None
+    confidence: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -797,9 +825,9 @@ class Result:
     None on a plan without it.
 
     `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`,
-    `is_bittorrent`, `is_ispproxy`, `ispproxy`, `asn.type`, `company` and `abuse` read None on
-    an answer that leaves them out, as the basics do, never False, "" or an empty object. `raw`
-    holds the members the answer carried.
+    `is_bittorrent`, `is_ispproxy`, `ispproxy`, `is_place`, `place`, `asn.type`, `company` and
+    `abuse` read None on an answer that leaves them out, as the basics do, never False, "" or an
+    empty object. `raw` holds the members the answer carried.
 
     An answer with `cap_reached` true (none is served today: a key past its organization's
     quota is refused with a `429`, raised as `quota_exceeded`) raises `CappedAnswerError`
@@ -887,6 +915,13 @@ class Result:
     #: The ISP proxy's row, on the answers of a paid plan that includes it: empty when
     #: `is_ispproxy` is false, None where your plan does not include it.
     ispproxy: IspproxyDetail | None = field(default=None, metadata=_NEVER_NULL)
+
+    #: Whether the address's range serves a place, such as an airport, a hotel or a campus. On a
+    #: paid plan that includes it; None on an answer without it, as a free key's is.
+    is_place: bool | None = field(default=None, metadata=_NEVER_NULL)
+    #: The place, on the answers of a paid plan that includes it: empty when `is_place` is false,
+    #: None where your plan does not include it.
+    place: PlaceDetail | None = field(default=None, metadata=_NEVER_NULL)
 
     raw: dict[str, Any] = field(default_factory=dict)
 

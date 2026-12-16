@@ -17,6 +17,7 @@ from .models import (
     HostedDomains,
     IspproxyDetail,
     Location,
+    PlaceDetail,
     ProxyDetail,
     PubproxyDetail,
     Result,
@@ -186,6 +187,8 @@ def bogon_result(ip: str) -> Result:
         bot=BotDetail(),
         is_ispproxy=False,
         ispproxy=IspproxyDetail(),
+        is_place=False,
+        place=PlaceDetail(),
         raw={},
     )
 
