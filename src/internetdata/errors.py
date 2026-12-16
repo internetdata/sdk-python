@@ -77,9 +77,7 @@ ResultT = TypeVar("ResultT")
 
 #: What a capped answer's error says: no figure and no plan, since the answer is the same
 #: whatever the quota was.
-CAPPED_MESSAGE = (
-    "this organization's lookups with every field are used up; this answer has the basics"
-)
+CAPPED_MESSAGE = "this organization's quota is used up; this answer has the basics"
 
 
 class CappedAnswerError(InternetDataError, Generic[ResultT]):

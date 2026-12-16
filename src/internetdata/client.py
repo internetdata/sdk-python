@@ -353,8 +353,7 @@ class InternetData:
         told where it used to be.
 
         `user_agent` is sent as `lookup` sends it, the empty string sending none. A key past
-        its organization's lookups with every field raises `CappedAnswerError`, as `lookup`
-        does.
+        its organization's quota raises `CappedAnswerError`, as `lookup` does.
         """
         call_retries(retries)
         agent = check_user_agent(user_agent)

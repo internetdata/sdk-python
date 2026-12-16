@@ -473,9 +473,7 @@ def test_a_capped_answer_is_the_sdks_quota_exceeded_with_a_fixed_message_and_no_
     err = caught.value
     assert isinstance(err, CappedAnswerError)
     assert (err.kind, err.retryable, err.status) == ("quota_exceeded", False, 200)
-    assert err.message == (
-        "this organization's lookups with every field are used up; this answer has the basics"
-    )
+    assert err.message == "this organization's quota is used up; this answer has the basics"
     assert len(stub.requests) == 1, "never retried"
 
 
