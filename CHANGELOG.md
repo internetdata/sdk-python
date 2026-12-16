@@ -2,6 +2,22 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.5.0 - 2026-12-16
+
+### Features
+
+- Read the place an address's range serves: is_place and place ([`c3dbaf3`](https://github.com/internetdata/sdk-python/commit/c3dbaf31b91cc4136d2dc4bc16e4994117e1adfe))
+
+### Fixes
+
+- A capped answer's message says the organization's quota is used up ([`bd4952e`](https://github.com/internetdata/sdk-python/commit/bd4952ecb3246e9490d8b368afaa9afdbdb3040a))
+- Spec 2026.12.16: IP Place's is_place and place, and a batch's user_agents reworded ([`e6c6a3c`](https://github.com/internetdata/sdk-python/commit/e6c6a3cb77bf7bbbb1e3bd1a9545b2a6b4e720c4))
+- Middleware: allow_bots sends the User-Agent of 9 more named crawlers ([`63fbc76`](https://github.com/internetdata/sdk-python/commit/63fbc76ff4266401b976917e9e8dc03989ae942b))
+- Middleware: allow_bots sends the User-Agent of 2 more named crawlers ([`5e414a0`](https://github.com/internetdata/sdk-python/commit/5e414a03586b4c7779b17a234cd33987a3eb3109))
+- Spec 2026.12.14.2: what a paid plan answers, with no plan named ([`3c29459`](https://github.com/internetdata/sdk-python/commit/3c294590c013ed3032894f9606f8b1935a8b5441))
+- Middleware: allow_bots sends the User-Agent of 5 more named crawlers ([`d7fb452`](https://github.com/internetdata/sdk-python/commit/d7fb452ae19e960e935f651f1379aeffb1d9026c))
+- Spec 2026.12.14: an ISP proxy's medium confidence, reworded ([`39c632c`](https://github.com/internetdata/sdk-python/commit/39c632c69043a4d6e047087de2edee74fa918bbf))
+
 ## 3.4.3 - 2026-12-13
 
 ### Fixes
