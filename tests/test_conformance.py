@@ -195,13 +195,7 @@ def test_a_bogon_is_answered_locally_in_the_full_paid_shape(make_client: ClientF
     assert result.hostname == shape["hostname"]
     assert as_wire(result.reverse_ip) == shape["answer"]["reverse_ip"] == shape["hostedDomains"]
     assert as_wire(result.hosted_domains) == shape["hostedDomains"]
-    answer_served = {
-        **shape["answer"],
-        **dict.fromkeys(shape["flagsFalse"], False),
-        **{name: {} for name in shape["emptyObjects"]},
-        "ip": "10.0.0.1",
-    }
-    assert as_wire(result) == answer_served
+    assert as_wire(result) == {**shape["answer"], "ip": "10.0.0.1"}
     assert stub.calls == [], "a bogon must not reach the network"
 
 
