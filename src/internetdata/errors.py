@@ -30,9 +30,12 @@ ErrorKind = Literal[
 """Why a request failed.
 
 `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are NOT the same thing.
-A rate limit is the API protecting itself and carries `Retry-After`; retrying works. A
-spent quota carries no such header and retrying will not help until the quota resets (or
-a paid key's overage cap is raised). The header is the only thing that distinguishes them.
+A rate limit is the API protecting itself, or a burst of free lookups, and carries
+`Retry-After`; retrying works. A spent allowance carries no such header and retrying will
+not help: a key's organization has used its quota, or a paid plan's overage cap, until it
+resets or the organization turns on overage or raises the cap; with no key, the address's
+lookups for the UTC day are used until 00:00 UTC, and a free key answers. The header is the
+only thing that distinguishes them.
 """
 
 _RETRYABLE: frozenset[str] = frozenset({"rate_limited", "server_error", "network"})

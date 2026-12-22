@@ -25,8 +25,8 @@ class PlaceDetail:
             moves.
         country (str | Unset): ISO 3166 country code of the place, or of the range where the place's is not known.
         iata (str | Unset): An airport's three-letter IATA code, empty for any other place.
-        confidence (str | Unset): `high` where the range serves the place named, `medium` where it may serve any of an
-            operator's sites.
+        confidence (str | Unset): `high` or `medium`: how sure we are that the range serves the place, `medium` less
+            sure than `high`.
     """
 
     category: str | Unset = UNSET

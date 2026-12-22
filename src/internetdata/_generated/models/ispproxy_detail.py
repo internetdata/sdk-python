@@ -18,15 +18,15 @@ class IspproxyDetail:
     service provider registers or announces, listed at least once in the last 90 days.
 
         Attributes:
-            provider (str | Unset): The proxy network's ID in its catalog, empty where unattributed.
+            provider (str | Unset): The proxy network's ID in its catalog, empty where unattributed, and the likely one
+                below `high` confidence.
             provider_name (str | Unset): The name the catalog gives it.
             first_seen (str | Unset): The first day the address was listed as an ISP proxy, kept while it stays listed.
             last_seen (str | Unset): The last day it was listed, earlier than the newest day once it is no longer listed.
-            confidence (IspproxyDetailConfidence | Unset): How strongly the address is known to be an ISP proxy: `high`
-                where a proxy service is
-                known to sell or run it, `medium` where it runs as a proxy server that no proxy service
-                is confirmed to sell (`provider`, where set, names the likely one), `low` where it
-                shares a leased block with such addresses.
+            confidence (IspproxyDetailConfidence | Unset): How sure we are that the address is an ISP proxy: `high` where
+                we're sure, `medium`
+                where it likely is, and `low` where it may be, on evidence too weak to block it on
+                alone.
     """
 
     provider: str | Unset = UNSET

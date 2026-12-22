@@ -504,12 +504,11 @@ class IspproxyDetail:
     service provider registers or announces, listed in the last 90 days. Empty (every field
     `None`) when `is_ispproxy` is false.
 
-    `provider` is empty where the address is unattributed. `confidence` is `high` where a
-    proxy service is known to sell or run the address, `medium` where it runs as a proxy
-    server that no proxy service is confirmed to sell (`provider`, where set, names the
-    likely one), `low` where it shares a leased block with such addresses; one the API adds
-    after this release comes back as the string served. Unlike `ProxyDetail` there are no
-    hit counts.
+    `provider` is empty where the address is unattributed, and the likely one below `high`
+    confidence. `confidence` is how sure we are that the address is an ISP proxy: `high`
+    where we're sure, `medium` where it likely is, and `low` where it may be, on evidence too
+    weak to block it on alone; one the API adds after this release comes back as the string
+    served. Unlike `ProxyDetail` there are no hit counts.
     """
 
     provider: str | None = None
@@ -637,8 +636,8 @@ class PlaceDetail:
     `category` is one of IP Place's, a list that grows, and `iata` an airport's three-letter
     code, empty for any other place. `name` and `brand` are empty where not known, `name` also
     for a place that moves. `city` and `country` are the place's, or the range's where the
-    place's are not known. `confidence` is `high` where the range serves the place named and
-    `medium` where it may serve any of an operator's sites. `latitude` and `longitude` are the
+    place's are not known. `confidence` is `high` or `medium`: how sure we are that the range
+    serves the place, `medium` less sure than `high`. `latitude` and `longitude` are the
     place's own point, on a plan that includes it: None where the answer leaves them out and
     where the API serves `null` for a place whose point it does not know, never 0.
     """
