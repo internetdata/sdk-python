@@ -17,32 +17,15 @@ from typing import Any
 
 import httpx
 import pytest
-from helpers import ClientFactory, answer
+from helpers import TESTDATA, ClientFactory, answer
 
 from internetdata import AsyncInternetData, InternetData, Result
 from internetdata.middleware import AsyncCore, Core, Guard, Lookup, Options
 
+# The corpus's groups, and one more: the mapped form is an IPv4 address's other spelling, which
+# is held to one entry, one request and one bound as the rest are.
 GROUPS: list[dict[str, Any]] = [
-    {
-        "carries": "2606:4700:4700::1111",
-        "ips": [
-            "2606:4700:4700::1111",
-            "2606:4700:4700:0:0:0:0:1111",
-            "2606:4700:4700:0000:0000:0000:0000:1111",
-            "2606:4700:4700:0:0::1111",
-        ],
-        "why": "zero groups written out, padded or partly compressed: one address",
-    },
-    {
-        "carries": "2a00:1450::1",
-        "ips": ["2A00:1450::1", "2a00:1450:0:0:0:0:0:1", "2a00:1450::0001"],
-        "why": "uppercase hex and a padded group: hex is case-blind",
-    },
-    {
-        "carries": "2001:4860:4801:10::1",
-        "ips": ["2001:4860:4801:0010:0000:0000:0000:0001", "2001:4860:4801:10::1"],
-        "why": "the fully padded form a proxy header can carry, and its compressed form",
-    },
+    *TESTDATA["ipv6Spellings"],
     {
         "carries": "8.8.8.8",
         "ips": ["8.8.8.8", "::ffff:8.8.8.8", "0:0:0:0:0:FFFF:808:808"],
