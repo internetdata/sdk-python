@@ -2,6 +2,25 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.5.1 - 2026-12-23
+
+### Fixes
+
+- README: with no key, a spent quota is the address's own ([`d42c4da`](https://github.com/internetdata/sdk-python/commit/d42c4da845e92a9a619e49c86efd3a7409e6efe1))
+- Middleware: allow_bots remembers only a public address, under its canonical text ([`fb84db7`](https://github.com/internetdata/sdk-python/commit/fb84db7f358148e54f3479b85186021f32e855d5))
+- Middleware: name a non-public or over-quota address without its zone ([`fb89601`](https://github.com/internetdata/sdk-python/commit/fb89601a600eb294a6ec33727a845d9dde5eda26))
+- Middleware: warn of a non-public client address once, whatever the address ([`61f8ba9`](https://github.com/internetdata/sdk-python/commit/61f8ba9e2d48d00c61bb163234c30030ca8c7421))
+- Zoned bogons: answer every one locally, under the text passed ([`c4badd3`](https://github.com/internetdata/sdk-python/commit/c4badd3d19ac285387d7b266ce7288c05f4d22df))
+- Spec 2026.12.22.2: a spent quota, and is_tor as any Tor node ([`5474091`](https://github.com/internetdata/sdk-python/commit/5474091067be2774a379c76d894873fa46373dd6))
+- Middleware: allow_bots sends the User-Agent of 14 more named crawlers ([`5ff4479`](https://github.com/internetdata/sdk-python/commit/5ff447930487dae9375aa9308c9cc33a1befe9d5))
+- Spec 2026.12.22: the 429 for keyless lookups, and how sure a confidence is ([`9fe271f`](https://github.com/internetdata/sdk-python/commit/9fe271f44a372f4dfb1844760d485070cd707e82))
+- Middleware: allow_bots sends the User-Agent of Klaviyo's crawler ([`ac2fe0b`](https://github.com/internetdata/sdk-python/commit/ac2fe0b8b1e658c104e6594571c7d06f86fc4029))
+- Middleware: allow_bots sends the User-Agent of 6 more named crawlers ([`6743501`](https://github.com/internetdata/sdk-python/commit/6743501e8b8ac34cfc523db18c6c8fc4985763ed))
+- Middleware: allow_bots sends the User-Agent of 6 more named crawlers ([`c13f03a`](https://github.com/internetdata/sdk-python/commit/c13f03ad09b5baf35b020f0faac615139b183884))
+- Middleware: allow_bots sends the User-Agent of 7 more named crawlers ([`9c0d71e`](https://github.com/internetdata/sdk-python/commit/9c0d71eba0dee4611d9ca903d7558c7ef65ed298))
+- Middleware: allow_bots sends the User-Agent of 2 more named crawlers ([`3689fa6`](https://github.com/internetdata/sdk-python/commit/3689fa6d9ce90123bba600113c32f0a664978368))
+- Middleware: allow_bots sends the User-Agent of 4 more named crawlers ([`647453a`](https://github.com/internetdata/sdk-python/commit/647453acf155ce2899b42bf02ca71204990b5927))
+
 ## 3.5.0 - 2026-12-16
 
 ### Features
