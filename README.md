@@ -232,7 +232,7 @@ result = client.lookup("146.70.116.130", timeout=2)
 
 **Changed in 2.2.0:** a timeout of 0 or less, NaN or a string used to be accepted, and failed every call.
 
-Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`: your organization's quota is spent (or a paid key's overage cap is reached), and that lasts until the quota resets, or it is a refusal from something in between, such as a proxy. The library retries rate limits for you, but never `quota_exceeded`, and nothing else you sent either.
+Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit carries `Retry-After`, and retrying after it works. One without it is `quota_exceeded`: your organization's quota is spent (or a paid key's overage cap is reached), or with no key your address has used its own quota, and that lasts until the quota resets. It can also be a refusal from something in between, such as a proxy. The library retries rate limits for you, but never `quota_exceeded`, and nothing else you sent either.
 
 #### A capped answer
 
