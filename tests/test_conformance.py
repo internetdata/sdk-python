@@ -54,7 +54,7 @@ CATALOG = [
 
 # A lookup refusal carries its message in `error` and a database refusal in `rc`; each is
 # read whichever call it answers, so every case runs against all of them: the address, AS and
-# domain lookups answer the same refusals, a source address's spent keyless allowance included.
+# domain lookups answer the same refusals, a source address's spent quota with no key included.
 ERROR_CALLS: dict[str, tuple[str, Callable[[ClientAdapter], Any]]] = {
     "lookup": ("/1.1.1.1", lambda client: client.lookup("1.1.1.1")),
     "lookup_asn": ("/asn/15169", lambda client: client.lookup_asn("15169")),
@@ -119,7 +119,7 @@ def test_no_client_error_is_ever_retried(make_client: ClientFactory, call: str) 
 
 
 # Both arrive as 429 and the header is the only thing separating them, so a client that
-# reads the status alone either hammers a spent allowance or gives up on a transient one.
+# reads the status alone either hammers a spent quota or gives up on a transient one.
 def test_the_two_429s_differ_only_by_retry_after(make_client: ClientFactory) -> None:
     cases = {case["expect"]["kind"]: case for case in TESTDATA["errors"] if case["status"] == 429}
     assert set(cases) == {"rate_limited", "quota_exceeded"}, "the corpus lost one of the 429s"

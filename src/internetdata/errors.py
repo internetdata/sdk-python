@@ -31,11 +31,11 @@ ErrorKind = Literal[
 
 `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are NOT the same thing.
 A rate limit is the API protecting itself, or a burst of free lookups, and carries
-`Retry-After`; retrying works. A spent allowance carries no such header and retrying will
-not help: a key's organization has used its quota, or a paid plan's overage cap, until it
-resets or the organization turns on overage or raises the cap; with no key, the address's
-lookups for the UTC day are used until 00:00 UTC, and a free key answers. The header is the
-only thing that distinguishes them.
+`Retry-After`; retrying works. A spent quota carries no such header and retrying will
+not help: the key's organization has used its quota, or a paid plan's overage cap, until it
+resets or the organization turns on overage or raises the cap; with no key, the address has
+used its own quota, and a free key answers. The header is the only thing that distinguishes
+them.
 """
 
 _RETRYABLE: frozenset[str] = frozenset({"rate_limited", "server_error", "network"})

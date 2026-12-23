@@ -43,7 +43,7 @@ class LookupResponse:
     Attributes:
         ip (str): The address looked up, as parsed: `::ffff:a.b.c.d` answers as `a.b.c.d`.
         is_bogon (bool): Reserved space, answered from the address alone.
-        is_tor (bool): In Tor IP: a Tor exit.
+        is_tor (bool): In Tor IP: a Tor node.
         is_relay (bool): In Relay IP: an anonymizing relay such as iCloud Private Relay.
         is_anycast (bool): In Anycast IP: announced from many places at once.
         tor (ClassDetail):

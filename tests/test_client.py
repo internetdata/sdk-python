@@ -735,7 +735,7 @@ def test_a_spent_quota_is_never_retried(make_client: ClientFactory) -> None:
     with pytest.raises(InternetDataError) as caught:
         client.database.list()
 
-    # A 429 with no Retry-After is a spent allowance; knocking again cannot help.
+    # A 429 with no Retry-After is a spent quota; knocking again cannot help.
     assert caught.value.kind == "quota_exceeded"
     assert len(stub.requests) == 1
 
