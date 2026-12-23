@@ -8,6 +8,7 @@ shared conformance corpus is asserted once for Python rather than once per frame
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import logging
 import string
 import threading
@@ -136,9 +137,9 @@ class Lookup:
     #: ``verified``, or, where its agent was not sent, ``bot.verified`` is true.
     crawler: bool = False
     #: Whether ``allow_bots`` is on and this request's lookup sent no agent: its agent
-    #: names no crawler, it carried none, or its address is past its bound. The answer
-    #: has no ``user_agent`` then, whatever the plan serves, so a condition naming it is no
-    #: plan gap.
+    #: names no crawler, it carried none, or its address is not public or is past its bound.
+    #: The answer has no ``user_agent`` then, whatever the plan serves, so a condition naming
+    #: it is no plan gap.
     agent_unsent: bool = False
 
 
@@ -179,7 +180,7 @@ class Options(Generic[Req]):
     #: Where warnings go. Defaults to the "internetdata" logger.
     on_warn: Callable[[str], None] | None = None
     #: Let a verified crawler through. On, the request's own ``User-Agent`` goes with its
-    #: lookup when it names a crawler, and a request whose answer's ``user_agent.verdict`` is
+    #: lookup when it names a crawler and the client address is public, and a request whose answer's ``user_agent.verdict`` is
     #: ``verified`` is never refused, by ``block_condition`` or by a per-view guard; the
     #: answer is still attached. Any other agent, an absent or an empty header sends none,
     #: since the verdict could only be ``not_bot``. One address is looked up with at most
@@ -259,16 +260,20 @@ class _Base(Generic[Req]):
         return ip
 
     def _claim(self, ip: str, request: Req) -> _Claim | None:
-        """What this request's lookup sends, None where ``allow_bots`` is off or the
-        request's ``User-Agent`` names no crawler, an absent or an empty one included. The
-        address's bound is kept under the text the client caches it as, so every spelling of
-        one address shares it."""
+        """What this request's lookup sends, None where ``allow_bots`` is off, the request's
+        ``User-Agent`` names no crawler (an absent or an empty one included) or the address is
+        not public. A header the selector reads can name any text at all, so a bound is kept
+        for a public address alone, under its canonical text: every spelling of one address
+        shares it."""
         if self._agents is None or self._user_agent is None:
             return None
         header = self._user_agent(request)
         if not header or not names_crawler(header):
             return None
-        return _Claim(self._agents.agent_for(carried(ip), header))
+        address = _public_address(ip)
+        if address is None:
+            return None
+        return _Claim(self._agents.agent_for(address, header))
 
     def _decide(self, ip: str, result: Result, claim: _Claim | None) -> Lookup:
         # With allow_bots on, a request that sent no agent has no verdict to lack.
@@ -481,8 +486,21 @@ def _vouches_for_address(result: Result) -> bool:
     return result.bot is not None and result.bot.verified is True
 
 
+def _public_address(ip: str) -> str | None:
+    """The canonical text of the public address `ip` names, or None for a bogon, for text that
+    is no address and for a zoned IPv6 address, whose zone is any text at all."""
+    try:
+        address = ipaddress.ip_address(carried(ip))
+    except ValueError:
+        return None
+    text = str(address)
+    if is_bogon(text) or (isinstance(address, ipaddress.IPv6Address) and address.scope_id):
+        return None
+    return text
+
+
 class _Claim(NamedTuple):
-    """A request whose ``User-Agent`` names a crawler."""
+    """A request from a public address whose ``User-Agent`` names a crawler."""
 
     #: The agent the lookup sends, None past the address's bound.
     agent: str | None
@@ -498,9 +516,10 @@ class _CrawlerAgents:
 
     Only a crawler's agent is sent, and an address claiming more than
     ``MAX_AGENTS_PER_ADDRESS`` of them in an hour sends none past those, so a visitor
-    inventing an agent per request spends at most that many lookups. An address is held
-    for an hour from its first agent, which adding another does not extend, as a digest
-    of each so an entry's size does not depend on what a visitor sends.
+    inventing an agent per request spends at most that many lookups. An address is held,
+    under its canonical text, for an hour from its first agent, which adding another does not
+    extend, and each agent as a digest, so an entry's size does not depend on what a visitor
+    sends.
 
     ``TLRUCache`` is not thread-safe and the sync core serves a threaded server.
     """

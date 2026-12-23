@@ -808,6 +808,49 @@ def test_the_remembered_addresses_are_bounded() -> None:
     assert len(agents._entries) == 10_000
 
 
+# A header the ip_selector reads can name any text of any length, so what is remembered must not
+# come from it: 2,000 values of 8 KB made 2,000 entries holding 16 MB.
+def test_agents_are_remembered_for_a_public_address_alone() -> None:
+    refused = httpx.MockTransport(lambda _: httpx.Response(400, json={"error": "not an address"}))
+    core: Core[Req] = Core(
+        Options(
+            client=InternetData(transport=refused, retries=0),
+            allow_bots=True,
+            on_warn=lambda _: None,
+        ),
+        lambda r: r.ip,
+        lambda r: r.user_agent,
+    )
+    # A zoned bogon, a zoned public address, and text that is no address, short or long.
+    shapes = ["fe80::1%{}", "2606:4700:4700::1111%{}", f"{PUBLIC_IP} {{}}", "{}"]
+    values = [shape.format(f"{n}{'z' * 8000}") for n in range(500) for shape in shapes]
+    assert len(set(values)) == 2000
+
+    for ip in [*values, "10.0.0.1", "127.0.0.1", "::1", "fe80::1", "999.1.1.1"]:
+        assert core.evaluate(Req(ip=ip)) is not None
+    assert core._agents is not None
+    assert len(core._agents._entries) == 0
+
+    for ip in (PUBLIC_IP, f"::ffff:{PUBLIC_IP}", "2606:4700:4700:0:0:0:0:1111"):
+        core.evaluate(Req(ip=ip))
+    assert sorted(core._agents._entries) == ["2606:4700:4700::1111", PUBLIC_IP]
+
+
+@pytest.mark.parametrize(
+    "zoned,sent",
+    [(f"::ffff:{PEER}%{{}}", MAX_AGENTS_PER_ADDRESS), ("2001:4860:4801:10::1%{}", 0)],
+    ids=["mapped", "ipv6"],
+)
+def test_a_zone_gives_an_address_no_agents_of_its_own(zoned: str, sent: int) -> None:
+    origin = Origin(verdict="verified")
+    core = _core(origin, cache=False, allow_bots=True)
+
+    for n in range(1, 8):
+        core.evaluate(Req(user_agent=crawler(n), ip=zoned.format(n)))
+
+    assert [agent for agent in origin.agents if agent] == [crawler(n) for n in range(1, sent + 1)]
+
+
 def test_a_core_without_a_user_agent_selector_refuses_allow_bots() -> None:
     with pytest.raises(ValueError, match="allow_bots"):
         Core(Options(allow_bots=True), lambda r: PUBLIC_IP)
