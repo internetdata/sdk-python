@@ -19,6 +19,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Self
 
+import httpx
 import pytest
 from helpers import LEFT_OUT_FLAGS, TESTDATA, Lookups, SlowBody
 
@@ -657,6 +658,46 @@ def test_non_public_client_addresses_are_warned_of_once_however_many_there_are()
     assert core.evaluate(Req({"X-Client-IP": PUBLIC_IP})) is not None
     assert len(warnings) == case["warnings"] + 1
     assert "is_hosting" in warnings[-1]
+
+
+# A zone is any text at all after the %, so a visitor writing the header the selector reads could
+# put their own words, escape codes included, in a log line.
+def test_the_non_public_warning_names_the_address_without_its_zone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    case = MIDDLEWARE["bogonWarning"]["zoned"]
+    core: Core[Req] = Core(
+        Options(client=InternetData(transport=Lookups({}).transport)),
+        SELECTORS.header("X-Client-IP"),
+    )
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        lookup = core.evaluate(Req({"X-Client-IP": case["ip"]}))
+
+    assert lookup is not None and lookup.result is not None and lookup.result.is_bogon
+    assert lookup.ip == case["ip"], "the request keeps the text"
+    [line] = [record.getMessage() for record in caplog.records]
+    assert f"as {case['names']}, which is not a public address" in line
+    assert "%" not in line and "\x1b" not in line and "forged" not in line
+
+
+def test_the_spent_quota_log_names_a_zoned_address_without_its_zone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    zoned = "2606:4700:4700::1111%\x1b[2J forged log text"
+    spent = httpx.MockTransport(lambda _: httpx.Response(429, json={"error": "spent"}))
+    core: Core[Req] = Core(
+        Options(client=InternetData(transport=spent)), SELECTORS.header("X-Client-IP")
+    )
+
+    with caplog.at_level(logging.ERROR, logger="internetdata"):
+        lookup = core.evaluate(Req({"X-Client-IP": zoned}))
+
+    assert lookup is not None and isinstance(lookup.error, InternetDataError)
+    assert lookup.error.kind == "quota_exceeded"
+    [line] = [record.getMessage() for record in caplog.records]
+    assert "the lookup for 2606:4700:4700::1111 failed" in line
+    assert "%" not in line and "\x1b" not in line and "forged" not in line
 
 
 def test_a_missing_member_warns_once_or_raises_on_request() -> None:

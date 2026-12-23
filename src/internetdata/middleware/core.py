@@ -20,7 +20,7 @@ from cachetools import TLRUCache
 
 from .._core import DEFAULT_BASE_URL, check_retries, check_timeout
 from ..aio import AsyncInternetData
-from ..bogon import carried, is_bogon
+from ..bogon import carried, is_bogon, without_zone
 from ..client import InternetData
 from ..errors import InternetDataError
 from ..models import Result
@@ -247,12 +247,13 @@ class _Base(Generic[Req]):
             )
         if is_bogon(ip):
             # Expected in local development. Anywhere else it means a proxy sits in
-            # front and its own address is what reached us.
+            # front and its own address is what reached us. A zone is any text after the
+            # %, a visitor's included, so no log line carries it.
             self._warn(
-                f"resolved the client address as {ip}, which is not a public address. "
-                "If this application runs behind a proxy or load balancer, configure "
-                "its trusted-proxy setting or pass an ip_selector that reads your "
-                "edge's header.",
+                f"resolved the client address as {without_zone(ip)}, which is not a public "
+                "address. If this application runs behind a proxy or load balancer, "
+                "configure its trusted-proxy setting or pass an ip_selector that reads "
+                "your edge's header.",
                 _BOGON_WARNING,
             )
         return ip
@@ -312,7 +313,7 @@ class _Base(Generic[Req]):
         _log.error(
             "internetdata: the lookup for %s failed with %s: %s. The request is %s. Logged at "
             "most once a minute.",
-            ip,
+            without_zone(ip),
             error.kind,
             error,
             "refused" if self._options.fail_closed else "let through with no answer attached",
