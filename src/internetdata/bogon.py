@@ -40,10 +40,11 @@ def is_bogon(ip: str) -> bool:
     No database holds anything about these, so the client answers them itself and they
     never cost a request. Anything that is not a valid address is False, so the API gets
     to be the one that rejects it. An IPv4-mapped address (``::ffff:8.8.8.8``) is judged
-    as the IPv4 address it carries.
+    as the IPv4 address it carries, and an IPv6 address with a zone (``fe80::1%eth0``) as
+    the address without it.
     """
     try:
-        addr = ipaddress.ip_address(ip)
+        addr = ipaddress.ip_address(without_zone(ip))
     except ValueError:
         return False
     if addr.version == 6 and addr.ipv4_mapped is not None:
@@ -51,6 +52,18 @@ def is_bogon(ip: str) -> bool:
     value = int(addr)
     ranges = _v6_ranges() if addr.version == 6 else _v4_ranges()
     return any(value & mask == net for net, mask in ranges)
+
+
+def without_zone(ip: str) -> str:
+    """`ip` less its IPv6 zone, which names a local interface and is no part of the address:
+    where a ``:`` comes before the first ``%`` and something follows it, the ``%`` and the rest
+    are dropped. Cut from the text, so it covers a zone ``ipaddress`` would refuse (one holding
+    ``%`` or ``/``). Anything else is as given, an ``ipaddress`` object included.
+    """
+    if not isinstance(ip, str):
+        return ip
+    address, _, zone = ip.partition("%")
+    return address if zone and ":" in address else ip
 
 
 def unmapped(ip: str) -> str:
@@ -73,9 +86,12 @@ def carried(ip: str) -> str:
     sends: an IPv4-mapped address as the IPv4 address it carries, any other IPv6 address in
     its canonical text (RFC 5952: lowercase, no leading zeros, the first longest run of two
     or more zero groups as ``::``), since each spelling of one address would be an entry and
-    a request of its own. An IPv4 address, an address with a zone (``fe80::1%eth0``) and a
+    a request of its own. An IPv4 address, an IPv6 address with a zone (``fe80::1%eth0``) and a
     string that is no address are as given. So is a bogon, whose answer carries that text.
     """
+    # Before `unmapped`, which would take the zone off a mapped bogon and change its text.
+    if without_zone(ip) != ip and is_bogon(ip):
+        return ip
     text = unmapped(ip)
     if is_bogon(text):
         return text

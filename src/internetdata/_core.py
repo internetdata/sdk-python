@@ -30,7 +30,7 @@ from ._generated.client import AuthenticatedClient, Client
 from ._generated.models.batch_lookup_request import BatchLookupRequest
 from ._generated.models.batch_lookup_request_user_agents import BatchLookupRequestUserAgents
 from ._generated.types import UNSET, Unset
-from .bogon import carried
+from .bogon import carried, without_zone
 from .errors import CappedAnswerError, InternetDataError, error_from_response, oauth_error_from
 from .models import (
     AsnResult,
@@ -281,13 +281,14 @@ Address = str | ipaddress.IPv4Address | ipaddress.IPv6Address
 
 def check_address(ip: object) -> str:
     """`ip` as the text a request sends, refused as `bad_request` before anything is sent
-    unless it is an IP address: a string that holds one, or an `ipaddress` address (an
-    interface, `8.8.8.8/24`, is an address with a mask, never an address). The API answers an
-    AS (`AS15169`) or a domain at the lookup's own path, and that answer is not a lookup's, so
-    sent, it came back as a retried `server_error` the caller could do nothing with."""
+    unless it is an IP address: a string that holds one, an IPv6 one with any zone included, or
+    an `ipaddress` address (an interface, `8.8.8.8/24`, is an address with a mask, never an
+    address). The API answers an AS (`AS15169`) or a domain at the lookup's own path, and that
+    answer is not a lookup's, so sent, it came back as a retried `server_error` the caller
+    could do nothing with."""
     if isinstance(ip, str):
         try:
-            ipaddress.ip_address(ip)
+            ipaddress.ip_address(without_zone(ip))
             return ip
         except ValueError:
             pass

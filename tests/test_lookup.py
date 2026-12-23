@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, get_args
+from urllib.parse import unquote
 
 import attrs
 import httpx
@@ -131,10 +132,63 @@ def test_a_bogon_lookup_issues_zero_http_requests(make_client: ClientFactory) ->
     assert stub.calls == []
 
 
+# The answer's address and the batch's key are the text as passed, zone included: a mapped one
+# keeps its mapped spelling too, and a zone `ipaddress` refuses (`%a%b`, `%a/b`) is cut like any.
+ZONED_BOGONS = ["fe80::1%eth0", "::1%lo", "::ffff:10.0.0.1%eth0", "fe80::1%a%b", "fd00::7%a/b"]
+
+
+def test_a_zoned_bogon_sends_no_request_and_keeps_its_text(make_client: ClientFactory) -> None:
+    stub = Lookups({})
+    client = make_client(transport=stub.transport)
+
+    for ip in ZONED_BOGONS:
+        answer = client.lookup(ip)
+        assert (answer.ip, answer.is_bogon) == (ip, True), ip
+    batch = client.lookup_batch(ZONED_BOGONS)
+
+    assert [(key, answer.ip, answer.is_bogon) for key, answer in batch.items()] == [
+        (ip, ip, True) for ip in ZONED_BOGONS
+    ]
+    assert stub.calls == []
+
+
+@pytest.mark.parametrize("ip", ["2606:4700:4700::1111%eth0", "2606:4700:4700::1111%a/../b"])
+def test_a_zoned_public_address_is_sent_as_passed_in_one_path_segment(
+    make_client: ClientFactory, ip: str
+) -> None:
+    asked: list[bytes] = []
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.raw_path)
+        return httpx.Response(400, json={"error": "not a valid IP address"})
+
+    client = make_client(transport=httpx.MockTransport(refuse))
+
+    with pytest.raises(InternetDataError) as caught:
+        client.lookup(ip)
+
+    assert (caught.value.status, caught.value.kind) == (400, "bad_request")
+    assert [(path.count(b"/"), unquote(path.decode()[1:])) for path in asked] == [(1, ip)]
+
+
 # The API answers an AS or a domain at the lookup's own path, with an answer a lookup cannot
 # read, so sending one ended as three retried server errors.
 @pytest.mark.parametrize(
-    "target", ["AS9009", "as9009", "9009", "example.com", "notanip", "", " 8.8.8.8", 9009, None]
+    "target",
+    [
+        "AS9009",
+        "as9009",
+        "9009",
+        "example.com",
+        "notanip",
+        "",
+        " 8.8.8.8",
+        "10.0.0.1%eth0",
+        "fe80::1%",
+        "example.com%eth0",
+        9009,
+        None,
+    ],
 )
 def test_a_lookup_of_anything_but_an_address_is_refused_before_it_is_sent(
     make_client: ClientFactory, target: Any
