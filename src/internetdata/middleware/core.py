@@ -76,6 +76,11 @@ _AGENTS_MAX_ADDRESSES = 10_000
 # once per request is an outage of its own. A capped answer shares the limit.
 CAPPED_LOG_INTERVAL = 60.0
 
+# What the non-public-address warning is warned once by. Its message names the address, which a
+# visitor can write into a header the selector trusts, so keyed on the message it would be logged
+# and remembered again for every new one.
+_BOGON_WARNING = "non-public client address"
+
 # The one member of an answer that a request sending no agent never gets, so a condition
 # naming it is no plan gap for that request.
 _UNSENT = ("user_agent",)
@@ -224,8 +229,8 @@ class _Base(Generic[Req]):
         """Whether a condition was configured at all."""
         return self._condition is not None
 
-    def _warn(self, message: str) -> None:
-        _warn_once(self._warned, self._options.on_warn, message)
+    def _warn(self, message: str, key: str | None = None) -> None:
+        _warn_once(self._warned, self._options.on_warn, message, key)
 
     def _resolve(self, request: Req) -> str | Lookup:
         found = self._selector(request)
@@ -247,7 +252,8 @@ class _Base(Generic[Req]):
                 f"resolved the client address as {ip}, which is not a public address. "
                 "If this application runs behind a proxy or load balancer, configure "
                 "its trusted-proxy setting or pass an ip_selector that reads your "
-                "edge's header."
+                "edge's header.",
+                _BOGON_WARNING,
             )
         return ip
 
@@ -561,11 +567,18 @@ def _report_missing(
 
 
 # A misconfiguration is the same on every request, so saying so once is a warning and
-# saying so a million times is an outage of its own.
-def _warn_once(warned: set[str], on_warn: Callable[[str], None] | None, message: str) -> None:
-    if message in warned:
+# saying so a million times is an outage of its own. `key` is what counts as the same warning
+# where the message holds something a request chose.
+def _warn_once(
+    warned: set[str],
+    on_warn: Callable[[str], None] | None,
+    message: str,
+    key: str | None = None,
+) -> None:
+    key = message if key is None else key
+    if key in warned:
         return
-    warned.add(message)
+    warned.add(key)
     if on_warn is None:
         _log.warning("%s", message)
         return
