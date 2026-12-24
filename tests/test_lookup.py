@@ -15,7 +15,6 @@ import re
 import typing
 import uuid
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any, get_args
 from urllib.parse import unquote
 
@@ -28,6 +27,7 @@ from helpers import (
     LEFT_OUT_FLAGS,
     LEFT_OUT_OBJECTS,
     LIST_PATH,
+    LOOKUP_OPERATIONS,
     TESTDATA,
     ClientFactory,
     LocalServer,
@@ -36,6 +36,8 @@ from helpers import (
     Meter,
     Stub,
     answer,
+    answered_schemas,
+    pinned_spec,
     settle,
 )
 
@@ -1519,6 +1521,8 @@ def test_a_batch_entry_missing_from_the_answer_is_reported_not_lost(
 # Each hand-written lookup type beside the generated model of the same spec schema.
 LOOKUP_MODELS = {
     "Result": "lookup_response.LookupResponse",
+    "PlaceDetail": "place_detail.PlaceDetail",
+    "AsnHostedDomains": "asn_hosted_domains.AsnHostedDomains",
     "ClassDetail": "class_detail.ClassDetail",
     "ProxyDetail": "proxy_detail.ProxyDetail",
     "PubproxyDetail": "pubproxy_detail.PubproxyDetail",
@@ -1570,6 +1574,18 @@ LOOKUP_MODELS = {
 }
 
 
+# A batch's envelope and its entries' errors are read by `_core.batch_answers`, into no type.
+READ_WITHOUT_A_TYPE = {"BatchLookupResponse", "BatchLookupError"}
+
+
+def test_every_schema_a_lookup_answer_reaches_has_its_lookup_model() -> None:
+    """The list the pins below run over, held to the spec's `$ref`s: a schema a re-pin adds is
+    checked by nothing until it has its row."""
+    typed = {model.split(".")[1] for model in LOOKUP_MODELS.values()}
+    reached = answered_schemas(pinned_spec(), LOOKUP_OPERATIONS)
+    assert reached - typed - READ_WITHOUT_A_TYPE == set()
+
+
 @pytest.mark.parametrize("name", LOOKUP_MODELS)
 def test_every_member_the_pinned_spec_serves_is_on_the_lookup_model(name: str) -> None:
     """The staleness pin on the hand-written lookup types, as on the database ones: a member
@@ -1602,8 +1618,6 @@ def test_no_lookup_type_carries_a_mutable_list() -> None:
         for member in dataclasses.fields(getattr(internetdata, name)):
             assert not re.search(r"\blist\[", str(member.type)), f"{name}.{member.name}"
 
-
-PINNED_SPEC = Path(__file__).resolve().parent.parent / "spec" / "openapi.yaml"
 
 # The seen days spec 2026.11.23 gives `format: date`. Each comes back as the string served,
 # and only an RFC 3339 full-date on a day its month has reads: anything else is the server's
@@ -1800,10 +1814,7 @@ def test_the_domains_web_last_seen_may_be_empty(make_client: ClientFactory) -> N
 def test_every_day_the_pinned_spec_types_as_a_date_is_checked_as_one(name: str) -> None:
     """The staleness pin on the seen days: a `format: date` member a re-pin adds to a lookup
     type turns this red until the model checks its form."""
-    from ruamel.yaml import YAML
-
-    spec = YAML(typ="safe").load(PINNED_SPEC.read_text())
-    schema = spec["components"]["schemas"][LOOKUP_MODELS[name].split(".")[1]]
+    schema = pinned_spec()["components"]["schemas"][LOOKUP_MODELS[name].split(".")[1]]
     dated = {
         member
         for member, prop in schema.get("properties", {}).items()

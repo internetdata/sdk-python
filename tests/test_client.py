@@ -21,18 +21,23 @@ from helpers import (
     DOWNLOAD_PATH,
     DOWNLOADS_PATH,
     LIST_PATH,
+    LOOKUP_OPERATIONS,
     METADATA_PATH,
     ClientFactory,
     FakeClock,
     LoopBound,
     SlowBody,
     Stub,
+    answered_schemas,
+    client_operations,
     database,
+    pinned_spec,
     settle,
 )
 
 from internetdata import (
     AsyncInternetData,
+    ClientRegistration,
     Database,
     DatabaseMetadata,
     DatabaseVersion,
@@ -45,6 +50,9 @@ from internetdata import (
     Outcome,
     TokenResponse,
     _core,
+)
+from internetdata._generated.models.client_registration import (
+    ClientRegistration as WireClientRegistration,
 )
 from internetdata._generated.models.database import Database as WireDatabase
 from internetdata._generated.models.database_metadata import (
@@ -62,6 +70,13 @@ from internetdata._generated.models.download_outcome import DownloadOutcome as W
 from internetdata._generated.models.oauth_metadata import OauthMetadata as WireOauthMetadata
 from internetdata._generated.models.token_response import TokenResponse as WireTokenResponse
 from internetdata.errors import error_from_response
+from internetdata.models import (
+    _CLIENT_REGISTRATION,
+    _DEVICE_AUTHORIZATION,
+    _OAUTH_METADATA,
+    _TOKEN_RESPONSE,
+    _WIRE_NAMES,
+)
 
 METADATA = {
     "id": "bogon_ip_v1",
@@ -274,19 +289,48 @@ def test_a_rolling_license_carries_its_renewal_dates(make_client: ClientFactory)
     assert family.notice_due_at == datetime.datetime(2026, 10, 2, tzinfo=datetime.UTC)
 
 
+# Each hand-written database and OAuth type beside the generated model of the same spec schema.
+WIRE_MODELS = [
+    (WireDatabase, Database),
+    (WireDatabaseVersion, DatabaseVersion),
+    (WireDatabaseMetadata, DatabaseMetadata),
+    (WireDatabaseMetadataColumn, MetadataColumn),
+    (WireDownload, Download),
+    (WireOauthMetadata, OauthMetadata),
+    (WireDeviceAuthorization, DeviceAuthorization),
+    (WireTokenResponse, TokenResponse),
+    (WireClientRegistration, ClientRegistration),
+]
+
+
+def test_every_schema_a_database_or_oauth_answer_reaches_has_its_model() -> None:
+    """The list the pin below runs over, held to the spec's `$ref`s: a schema a re-pin adds is
+    checked by nothing until it has its row. A checksum answer is handed back as a dict."""
+    spec = pinned_spec()
+    reached = answered_schemas(spec, client_operations(spec) - LOOKUP_OPERATIONS)
+    typed = {wire.__name__ for wire, _ in WIRE_MODELS}
+    assert reached - typed - {"DbChecksums"} == set()
+
+
 @pytest.mark.parametrize(
-    ("wire", "ours"),
+    ("schema", "members"),
     [
-        (WireDatabase, Database),
-        (WireDatabaseVersion, DatabaseVersion),
-        (WireDatabaseMetadata, DatabaseMetadata),
-        (WireDatabaseMetadataColumn, MetadataColumn),
-        (WireDownload, Download),
-        (WireOauthMetadata, OauthMetadata),
-        (WireDeviceAuthorization, DeviceAuthorization),
-        (WireTokenResponse, TokenResponse),
+        ("OauthMetadata", _OAUTH_METADATA),
+        ("DeviceAuthorization", _DEVICE_AUTHORIZATION),
+        ("TokenResponse", _TOKEN_RESPONSE),
+        ("ClientRegistration", _CLIENT_REGISTRATION),
     ],
 )
+def test_what_an_oauth_answer_must_carry_is_what_the_pinned_spec_requires(
+    schema: str, members: dict[str, tuple[str, bool]]
+) -> None:
+    served = pinned_spec()["components"]["schemas"][schema]
+    ours = {_WIRE_NAMES.get(name, name): required for name, (_, required) in members.items()}
+    assert set(ours) == set(served["properties"])
+    assert {name for name, required in ours.items() if required} == set(served.get("required", []))
+
+
+@pytest.mark.parametrize(("wire", "ours"), WIRE_MODELS)
 def test_every_field_the_pinned_spec_serves_is_on_the_model(wire: Any, ours: Any) -> None:
     """The staleness pin on the hand-written models.
 

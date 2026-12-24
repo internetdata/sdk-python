@@ -632,3 +632,69 @@ def database(base: str, **overrides: Any) -> dict[str, Any]:
     }
     entry.update(overrides)
     return entry
+
+
+PINNED_SPEC = Path(__file__).resolve().parent.parent / "spec" / "openapi.yaml"
+
+# The operations the lookup types read the answers of; the hand-written database and OAuth types
+# read every other one, but IAM's (`account*`) and v1's, which this client never calls.
+LOOKUP_OPERATIONS = frozenset(
+    {"lookupIp", "lookupMyIp", "lookupAsn", "lookupDomain", "lookupBatch", "myEntitlement"}
+)
+
+
+def pinned_spec() -> dict[str, Any]:
+    from ruamel.yaml import YAML
+
+    spec: dict[str, Any] = YAML(typ="safe").load(PINNED_SPEC.read_text())
+    return spec
+
+
+def _operations(spec: dict[str, Any]) -> dict[str, Any]:
+    return {
+        operation["operationId"]: operation
+        for path, item in spec["paths"].items()
+        if not path.startswith("/api/v1/")
+        for operation in item.values()
+        if isinstance(operation, dict) and "operationId" in operation
+    }
+
+
+def client_operations(spec: dict[str, Any]) -> set[str]:
+    """Every operation whose answer this client reads."""
+    return {name for name in _operations(spec) if not name.startswith("account")}
+
+
+def answered_schemas(spec: dict[str, Any], operations: frozenset[str] | set[str]) -> set[str]:
+    """Each object schema the 2xx answers of `operations` reach through their `$ref`s, by
+    name: the types a hand-written model has to read."""
+    seen: set[str] = set()
+    found: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, list):
+            for entry in node:
+                walk(entry)
+        if not isinstance(node, dict):
+            return
+        ref = node.get("$ref")
+        if ref is None:
+            for value in node.values():
+                walk(value)
+            return
+        if ref in seen:
+            return
+        seen.add(ref)
+        target = spec
+        for part in ref.removeprefix("#/").split("/"):
+            target = target[part]
+        if ref.startswith("#/components/schemas/") and "properties" in target:
+            found.add(ref.rsplit("/", 1)[1])
+        walk(target)
+
+    for name, operation in _operations(spec).items():
+        if name in operations:
+            for status, response in operation["responses"].items():
+                if str(status).startswith("2"):
+                    walk(response)
+    return found
