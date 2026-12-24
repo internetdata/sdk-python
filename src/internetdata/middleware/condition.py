@@ -58,7 +58,8 @@ def missing_members(condition: Conditions, result: Any) -> list[str]:
     present but empty (every field None) is a real answer meaning the flag above it is
     false, so nothing inside one is reported: ``vpn`` empty is not a plan gap. A
     populated object carries every member the plan includes, so a member missing there
-    is one.
+    is one. A condition laid over a number, a string or a flag is reported by its path too
+    (``resproxy.hits.gtee``, a misspelled ``gte``).
 
     A bogon's answer reports nothing missing: it is synthesized in the widest shape, so
     every member is present but a user agent's verdict, which this client leaves out for a
@@ -139,8 +140,16 @@ def _collect_missing(
             if path not in missing:
                 missing.append(path)
             continue
-        if isinstance(want, dict) and not _is_bound(want) and _populated(got):
+        if not isinstance(want, dict) or _is_bound(want):
+            continue
+        if _populated(got):
             _collect_missing(want, got, f"{path}.", missing)
+        elif not dataclasses.is_dataclass(got) and not isinstance(got, tuple):
+            # A condition laid over a number, a string or a flag can never match, which is
+            # how a misspelled bound operator ({"gtee": 5}) reads.
+            for name, inner in want.items():
+                if constraint_count(inner) and f"{path}.{name}" not in missing:
+                    missing.append(f"{path}.{name}")
 
 
 def _populated(value: Any) -> bool:
