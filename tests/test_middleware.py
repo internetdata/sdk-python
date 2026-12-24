@@ -186,6 +186,18 @@ def test_a_bound_with_real_limits_still_builds_and_blocks_by_the_answer() -> Non
         assert blocked(failed) is False, failed
 
 
+@pytest.mark.parametrize(
+    "unset", [{"asn": {"gte": None}}, {"type": None}, None], ids=["a bound", "a member", "None"]
+)
+def test_an_any_of_entry_with_no_term_matches_nothing(unset: Any) -> None:
+    other: Any = {"type": "isp"} if isinstance(unset, dict) else "isp"
+    want = [unset, other]
+    condition = {"asn": want} if isinstance(unset, dict) else {"asn": {"type": want}}
+    assert PAID["asn"]["type"] != "isp"
+    lookup = _core(client=_serving(PAID), block_condition=condition).evaluate(Req())
+    assert lookup is not None and lookup.blocked is False
+
+
 def test_a_bound_with_no_limit_is_no_term() -> None:
     unset = {"gte": None, "lt": None}
     with pytest.raises(ValueError, match="constrains nothing"):

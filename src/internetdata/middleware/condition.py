@@ -239,7 +239,9 @@ def _matches_value(want: Any, got: Any) -> bool:
     if isinstance(got, tuple):
         return any(_matches_value(want, element) for element in got)
     if isinstance(want, (list, tuple, set, frozenset)):
-        return any(_matches_value(entry, got) for entry in want)
+        # An entry with no term (a `None`, or a mapping of them) is no choice: read as a
+        # condition it would match anything, so one unset setting would block everybody.
+        return any(_matches_value(entry, got) for entry in want if constraint_count(entry))
     if isinstance(want, dict):
         if _is_bound(want):
             return _matches_bound(want, got)
