@@ -392,4 +392,3 @@ def test_closing_stops_an_event_loop_that_is_still_running() -> None:
         finally:
             other.close()
     assert server.paths == ["/45.83.91.1"]
-
