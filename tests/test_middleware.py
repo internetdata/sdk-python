@@ -1268,6 +1268,49 @@ def test_the_timeout_bounds_a_lookup_through_an_async_client_passed_in() -> None
     assert elapsed < 2.5, f"the lookup held the request for {elapsed:.2f}s"
 
 
+def _through_a_client(flavor: str, client: dict[str, Any], **options: Any) -> Lookup:
+    """One request through a middleware handed a client built from `client`."""
+
+    async def evaluate() -> Lookup | None:
+        async with AsyncInternetData(**client) as built:
+            core: AsyncCore[Req] = AsyncCore(Options(client=built, **options), SELECTORS.default)
+            return await core.evaluate(Req())
+
+    if flavor == "sync":
+        with InternetData(**client) as built:
+            lookup = _core(client=built, **options).evaluate(Req())
+    else:
+        lookup = asyncio.run(evaluate())
+    assert lookup is not None
+    return lookup
+
+
+# None is unset, so it is the middleware's default. Handed to the lookup it was the client's own.
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+def test_a_timeout_of_none_is_the_middlewares_never_the_clients(flavor: str) -> None:
+    with SlowBody(None) as stall:
+        client = {"base_url": stall.url, "timeout": 4.0, "retries": 0}
+        lookup = _through_a_client(flavor, client, timeout=None)
+
+    assert isinstance(lookup.error, InternetDataError) and lookup.error.kind == "network"
+    assert "within 2.5 seconds" in str(lookup.error)
+
+
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+def test_retries_of_none_are_the_middlewares_never_the_clients(flavor: str) -> None:
+    sent: list[httpx.Request] = []
+
+    def down(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(503, json={"error": "down"})
+
+    client = {"transport": httpx.MockTransport(down), "retries": 2}
+    lookup = _through_a_client(flavor, client, retries=None)
+
+    assert isinstance(lookup.error, InternetDataError) and lookup.error.kind == "server_error"
+    assert len(sent) == 1
+
+
 def test_an_async_client_is_refused_by_the_sync_core() -> None:
     with pytest.raises(TypeError, match="use AsyncCore"):
         Core(Options(client=AsyncInternetData()), SELECTORS.default)
@@ -1289,7 +1332,7 @@ def test_a_timeout_no_lookup_can_meet_is_refused_when_the_middleware_is_built(
         AsyncCore(Options(timeout=timeout), SELECTORS.default)
 
 
-@pytest.mark.parametrize("retries", [-1, 1.5, float("nan"), float("-inf"), "2", None, True])
+@pytest.mark.parametrize("retries", [-1, 1.5, float("nan"), float("-inf"), "2", True])
 def test_a_retry_count_no_lookup_can_use_is_refused_when_the_middleware_is_built(
     retries: Any,
 ) -> None:

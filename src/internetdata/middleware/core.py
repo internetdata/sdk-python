@@ -172,16 +172,16 @@ class Options(Generic[Req]):
     client: InternetData | AsyncInternetData | None = None
     api_key: str | None = None
     base_url: str | None = None
-    #: How long a lookup may hold the request, in seconds. Defaults to 2.5, a much
-    #: tighter bound than a client's own. Applied to each lookup rather than to the
-    #: client, so it holds for a ``client`` you pass in without changing that client's
-    #: timeout for anything else it does. Anything that is not a finite number above
-    #: 0 is a ``ValueError`` when the middleware is built.
-    timeout: float = DEFAULT_TIMEOUT
-    #: Retry attempts for a transient failure. Defaults to 0, unlike the client's 2. Anything
-    #: but a whole number from 0, or ``math.inf``, is a ``ValueError`` when the middleware is
-    #: built.
-    retries: float = DEFAULT_RETRIES
+    #: How long a lookup may hold the request, in seconds. Defaults to 2.5, which None reads
+    #: as too, a much tighter bound than a client's own. Applied to each lookup rather than
+    #: to the client, so it holds for a ``client`` you pass in without changing that client's
+    #: timeout for anything else it does. Anything else that is not a finite number above 0
+    #: is a ``ValueError`` when the middleware is built.
+    timeout: float | None = DEFAULT_TIMEOUT
+    #: Retry attempts for a transient failure. Defaults to 0, which None reads as too, unlike
+    #: the client's 2. Anything else but a whole number from 0, or ``math.inf``, is a
+    #: ``ValueError`` when the middleware is built.
+    retries: float | None = DEFAULT_RETRIES
     #: How the client address is decided. Defaults to the framework's own accessor.
     ip_selector: IpSelector[Req] | None = None
     #: What to block on. Leave it None to only enrich the request and leave the
@@ -224,8 +224,11 @@ class _Base(Generic[Req]):
         timer: Callable[[], float] = time.monotonic,
     ) -> None:
         validate(options.block_condition)
-        check_timeout(options.timeout)
-        check_retries(options.retries)
+        # None is unset here: handed to a lookup it would be the client's own, 30 s and 2.
+        self._timeout = DEFAULT_TIMEOUT if options.timeout is None else options.timeout
+        self._retries = DEFAULT_RETRIES if options.retries is None else options.retries
+        check_timeout(self._timeout)
+        check_retries(self._retries)
         _check_callable(options.ip_selector, "ip_selector")
         _check_callable(options.skip, "skip")
         if options.allow_bots and user_agent is None:
@@ -441,8 +444,8 @@ class Core(_Base[Req]):
             result = self._client.lookup(
                 resolved,
                 user_agent=claim.agent if claim else None,
-                retries=self._options.retries,
-                timeout=self._options.timeout,
+                retries=self._retries,
+                timeout=self._timeout,
             )
         except Exception as error:  # noqa: BLE001 - a failed lookup must never propagate
             return self._failed(resolved, error)
@@ -483,8 +486,8 @@ class AsyncCore(_Base[Req]):
             result = await self._client.lookup(
                 resolved,
                 user_agent=claim.agent if claim else None,
-                retries=self._options.retries,
-                timeout=self._options.timeout,
+                retries=self._retries,
+                timeout=self._timeout,
             )
         except Exception as error:  # noqa: BLE001 - a failed lookup must never propagate
             return self._failed(resolved, error)
