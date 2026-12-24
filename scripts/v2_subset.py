@@ -48,9 +48,9 @@ DROP_SECURITY_SCHEMES = ("ApiKeyAuth",)
 REF_SECTIONS = ("schemas", "parameters", "responses")
 # The seen days spec 2026.11.23 gave `format: date`. The answer types hand them back as the
 # served string, as they did before (a minor never changes what a member returns), and
-# `models` checks each is an RFC 3339 full-date; generated as `date`, the decoder would read
-# them with `isoparse`, which takes far more than a full-date. Each edit fails once the spec
-# stops matching it, so a moved member stops generation.
+# `models` checks each is an RFC 3339 full-date; without the format the generated twins hold
+# the `str` the public types do. Each edit fails once the spec stops matching it, so a moved
+# member stops generation.
 SEEN_DAYS = (
     ("ClassDetail", "last_seen"),
     ("ProxyDetail", "first_seen"),

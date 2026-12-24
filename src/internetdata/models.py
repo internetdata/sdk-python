@@ -2,7 +2,7 @@
 
 The generated models are a wire contract rather than an API: the spec spells
 `license_type` as a nullable enum, which the generator renders as a union of three
-single-member enum classes, and nobody should have to read that. These are frozen
+identical enum classes, and nobody should have to read that. These are frozen
 dataclasses of plain values, built straight from the served JSON, with `raw` kept beside
 them so a field this pinned spec predates is still reachable.
 """

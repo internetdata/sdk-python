@@ -576,7 +576,8 @@ class InternetData:
 
 
 class DatabaseApi:
-    """The database catalog and downloads. Access is granted by contract, not self-serve.
+    """The database catalog and downloads. Access is granted by contract, not self-serve, and
+    every organization holds the Open databases from the start.
 
     `list` is a method here, which shadows the builtin for everything else in the class
     body, so the return annotations name `builtins.list` explicitly.
@@ -792,8 +793,11 @@ class OauthApi:
     through a browser redirect with the authorization code flow.
 
     No request here carries this client's API key. Sign in with one client, then build the
-    one you look up with from the key the sign-in hands over. The `client_id` is your
-    registered one, issued on request from support@internetdata.io.
+    one you look up with from the key the sign-in hands over.
+
+    Only a client InternetData registered, such as its CLI, can use the device flow. Any
+    other app uses the authorization code flow, and its `client_id` is the https URL of a
+    client metadata document it serves, or the ID that `register` returns.
 
     Every request here goes to the apex of the API host, where InternetData's authorization
     server is: `https://internetdata.io` for `https://api.internetdata.io`, and

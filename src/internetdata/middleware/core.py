@@ -194,7 +194,8 @@ class Options(Generic[Req]):
     on_missing_field: MissingFieldAction = "warn"
     #: Skip classification for this request entirely.
     skip: Callable[[Req], bool] | None = None
-    #: Where warnings go. Defaults to the "internetdata" logger.
+    #: Where warnings go, a lookup that failed in passing included. Defaults to the
+    #: "internetdata" logger, where a refused key and a spent quota are logged as errors.
     on_warn: Callable[[str], None] | None = None
     #: Let a verified crawler through. On, the request's own ``User-Agent``, its first 1,024
     #: bytes, goes with its lookup when it names a crawler and the client address is public,

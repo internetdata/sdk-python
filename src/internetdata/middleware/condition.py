@@ -34,9 +34,12 @@ __all__ = [
 #: bound is unset, and a bound with no limit set is ignored as ``None`` is::
 #:
 #:     {"location": {"country": ["CU", "IR", "KP"]}}
-#:     {"asn": {"type": "hosting"}}
+#:     [{"is_vpn": True}, {"is_tor": True}]
 #:     {"is_vpn": True, "vpn": {"provider": "nordvpn"}}
-#:     {"is_resproxy": True, "resproxy": {"hits": {"gte": 5}}}
+#:     {"is_dcproxy": True, "dcproxy": {"hits": {"gte": 5}}}
+#:
+#: Blocking on residential proxies or on hosting also turns away people using iCloud Private
+#: Relay, Apple's service for iPhone and Mac, since its addresses often read as both.
 BlockCondition = dict[str, Any]
 
 #: One condition, or a list (or tuple) of them meaning any one blocking is enough.

@@ -113,9 +113,9 @@ def build_client(
         # Every generated endpoint function types `client` as `AuthenticatedClient` because
         # every operation lists a security scheme, but a client with no key must send NO
         # `Authorization` header rather than an empty one: `Bearer ` with nothing after it
-        # is a 401 that reads as a wrong key. The two classes are interchangeable where the
-        # endpoints use them, so that one is built as `Client` and the cast lives here
-        # instead of at every call site.
+        # is a header httpx refuses, so every call would fail unsent. The two classes are
+        # interchangeable where the endpoints use them, so that one is built as `Client` and
+        # the cast lives here instead of at every call site.
         return cast(
             AuthenticatedClient,
             Client(
@@ -624,8 +624,8 @@ def decoded(
 
     The generated code eagerly decodes the body of every DOCUMENTED status into its model,
     and it raises four different ways doing it: a body that is not JSON is a `ValueError`
-    out of `json()`, an object missing a required key a `KeyError`, a `standing` this
-    pinned spec predates a `ValueError` out of an enum constructor, and an ID of the wrong
+    out of `json()`, an object missing a required key a `KeyError`, an enum member that is
+    no string a `ValueError` out of its constructor, and an ID of the wrong
     type, the entitlement's `org_id` as a number, an `AttributeError` out of `UUID()`. On a
     2xx each is the server sending an answer this client cannot read, so each is the one
     error type here, a retried `server_error` carrying the status.

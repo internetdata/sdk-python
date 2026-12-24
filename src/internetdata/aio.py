@@ -620,7 +620,8 @@ class AsyncInternetData:
 
 
 class AsyncDatabaseApi:
-    """The database catalog and downloads. Access is granted by contract, not self-serve.
+    """The database catalog and downloads. Access is granted by contract, not self-serve, and
+    every organization holds the Open databases from the start.
 
     `list` is a method here, which shadows the builtin for everything else in the class
     body, so the return annotations name `builtins.list` explicitly.
