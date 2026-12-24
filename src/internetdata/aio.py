@@ -142,7 +142,8 @@ class AsyncInternetData:
 
     One client may serve one event loop after another, as each `asyncio.run` is, or several
     at once: each loop gets connections and requests in flight of its own, and the cache is
-    shared by them all.
+    shared by them all. A `transport` you pass is the one thing they would share besides, so
+    pass one that keeps connections only to a client a single loop uses.
     """
 
     database: AsyncDatabaseApi
@@ -553,10 +554,11 @@ class AsyncInternetData:
         return answers
 
     async def aclose(self) -> None:
-        """Close this client. Connections another event loop opened and left are dropped."""
+        """Close this client, on every event loop: no later call sends anything. The running
+        loop's connections are closed now, and another loop's are left to be collected."""
         if self._closed and asyncio.get_running_loop() not in self._loops:
             return
-        here = self._here()
+        here = self._here(closing=True)
         self._closed = True
         await here.client.get_async_httpx_client().aclose()
         await here.transfer.aclose()
@@ -575,14 +577,14 @@ class AsyncInternetData:
     # The running loop's own. A connection belongs to the loop that opened it, and so does a
     # future: shared with a second loop, each failed some lookups there with a bare
     # `RuntimeError`. A closed loop's are dropped once another loop arrives.
-    def _here(self) -> _PerLoop:
+    def _here(self, *, closing: bool = False) -> _PerLoop:
         loop = asyncio.get_running_loop()
         with self._loops_lock:
+            if self._closed and not closing:
+                raise RuntimeError("Cannot send a request, as the client has been closed.")
             here = self._loops.get(loop)
             if here is not None:
                 return here
-            if self._closed:
-                raise RuntimeError("Cannot send a request, as the client has been closed.")
             for gone in [other for other in self._loops if other.is_closed()]:
                 del self._loops[gone]
             client, transfer = self._unused or self._connect()

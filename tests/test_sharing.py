@@ -377,3 +377,19 @@ def test_a_closed_client_stays_closed_on_every_event_loop() -> None:
         with pytest.raises(RuntimeError, match="closed"):
             asyncio.run(client.lookup("45.83.91.2"))
         asyncio.run(client.aclose())
+
+
+def test_closing_stops_an_event_loop_that_is_still_running() -> None:
+    with KeptAlive() as server:
+        client = AsyncInternetData("k_1", base_url=server.url)
+        other = asyncio.new_event_loop()
+        try:
+            other.run_until_complete(client.lookup("45.83.91.1"))
+            asyncio.run(client.aclose())
+            with pytest.raises(RuntimeError, match="closed"):
+                other.run_until_complete(client.lookup("45.83.91.2"))
+            other.run_until_complete(client.aclose())
+        finally:
+            other.close()
+    assert server.paths == ["/45.83.91.1"]
+
