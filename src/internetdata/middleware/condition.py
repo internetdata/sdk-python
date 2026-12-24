@@ -7,6 +7,9 @@ API uses, so what you write here reads like what you get back.
 from __future__ import annotations
 
 import dataclasses
+import decimal
+import math
+import numbers
 from collections.abc import Mapping
 from typing import Any
 
@@ -27,7 +30,8 @@ __all__ = [
 #: condition. Against a member the answer holds as a list, any one element matching is
 #: enough (``{"web": {"port": 443}}``). A member set to ``False`` or ``None`` is ignored entirely - a condition
 #: states the positive signals you act on, so there is no way to write "block when this
-#: is false", which would otherwise read as blocking everybody::
+#: is false", which would otherwise read as blocking everybody. A limit of ``None`` in a
+#: bound is unset, and a bound with no limit set is ignored as ``None`` is::
 #:
 #:     {"location": {"country": ["CU", "IR", "KP"]}}
 #:     {"asn": {"type": "hosting"}}
@@ -75,7 +79,8 @@ def missing_members(condition: Conditions, result: Any) -> list[str]:
 
 
 def validate(condition: Conditions | None) -> None:
-    """Refuse a condition that constrains nothing or is no mapping, and an empty list of them.
+    """Refuse a condition that constrains nothing or is no mapping, an empty list of them, and a
+    limit or a term no answer can be compared with.
 
     Ignoring ``False`` means ``{"is_vpn": False}`` and ``{}`` have no terms left to
     satisfy, so they would match every answer and block all traffic. Nobody writes that
@@ -83,6 +88,11 @@ def validate(condition: Conditions | None) -> None:
     production. An empty list is the opposite mistake: it matches nothing, so the
     middleware built with one is configured to block and never does, which ``None`` says
     plainly.
+
+    A bound's limit that is no number (NaN, text, a bool, a list or an object) is refused: a
+    NaN limit held for every answer carrying the member, and text raised on every request. A
+    NaN given as a term equals no answer. A limit of ``None`` is unset, and a bound with no
+    limit set constrains nothing.
     """
     if condition is None:
         return
@@ -104,6 +114,48 @@ def validate(condition: Conditions | None) -> None:
                 f"internetdata: block condition {one!r} is no mapping of members to the values "
                 'that block, such as {"is_vpn": True}; a list of them blocks on any one'
             )
+        for member, want in one.items():
+            _check_term(want, str(member))
+
+
+def _check_term(want: Any, path: str) -> None:
+    """Refuse what no answer can be compared with under `path`, naming it: a bound's limit that
+    is no number, and a NaN."""
+    if isinstance(want, dict) and _is_bound(want):
+        for side, limit in _limits(want).items():
+            if not _is_number(limit):
+                got = "NaN" if _is_nan(limit) else type(limit).__name__
+                raise ValueError(
+                    f"internetdata: block condition {path}.{side} must be a number, not {got}"
+                )
+    elif isinstance(want, Mapping):
+        for member, inner in want.items():
+            _check_term(inner, f"{path}.{member}")
+    elif isinstance(want, (list, tuple, set, frozenset)):
+        for entry in want:
+            _check_term(entry, path)
+    elif _is_nan(want):
+        raise ValueError(f"internetdata: block condition {path} is NaN, which no answer equals")
+
+
+def _is_number(value: Any) -> bool:
+    """A real number, a ``Decimal`` included, and never a bool or a NaN."""
+    real = isinstance(value, (numbers.Real, decimal.Decimal)) and not isinstance(value, bool)
+    return real and not _is_nan(value)
+
+
+def _is_nan(value: Any) -> bool:
+    if isinstance(value, decimal.Decimal):
+        return value.is_nan()
+    # A rational is never NaN, and one past a float's range would not convert.
+    if not isinstance(value, numbers.Real) or isinstance(value, numbers.Rational):
+        return False
+    return math.isnan(value)
+
+
+def _limits(bound: dict[str, Any]) -> dict[str, Any]:
+    """The limits a bound sets: one of ``None`` is unset."""
+    return {side: limit for side, limit in bound.items() if limit is not None}
 
 
 def constraint_count(condition: Any) -> int:
@@ -112,7 +164,7 @@ def constraint_count(condition: Any) -> int:
         return 0
     if isinstance(condition, dict):
         if _is_bound(condition):
-            return 1
+            return 1 if _limits(condition) else 0
         return sum(constraint_count(value) for value in condition.values())
     if isinstance(condition, (list, tuple, set, frozenset)):
         return sum(constraint_count(entry) for entry in condition)
@@ -199,15 +251,16 @@ def _matches_value(want: Any, got: Any) -> bool:
 
 
 def _matches_bound(bound: dict[str, Any], got: Any) -> bool:
-    if isinstance(got, bool) or not isinstance(got, (int, float)):
+    limits = _limits(bound)
+    if not limits or isinstance(got, bool) or not isinstance(got, (int, float)):
         return False
-    if "gte" in bound and got < bound["gte"]:
+    if "gte" in limits and got < limits["gte"]:
         return False
-    if "gt" in bound and got <= bound["gt"]:
+    if "gt" in limits and got <= limits["gt"]:
         return False
-    if "lte" in bound and got > bound["lte"]:
+    if "lte" in limits and got > limits["lte"]:
         return False
-    return not ("lt" in bound and got >= bound["lt"])
+    return not ("lt" in limits and got >= limits["lt"])
 
 
 def _is_bound(value: dict[str, Any]) -> bool:
