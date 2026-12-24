@@ -575,26 +575,172 @@ def test_a_spent_quota_logs_through_the_async_core_too(
     assert SPENT_EXPECT["log"]["names"] in caplog.records[0].getMessage()
 
 
-@pytest.mark.parametrize(
-    ("status", "headers"),
-    [(500, {}), (401, {}), (403, {}), (400, {}), (429, {"Retry-After": "7"})],
-    ids=["server-error", "unauthorized", "forbidden", "bad-request", "rate-limited"],
-)
-def test_a_failure_that_is_not_a_spent_quota_writes_no_line(
-    caplog: pytest.LogCaptureFixture, status: int, headers: dict[str, str]
-) -> None:
-    stub = Lookups({PUBLIC_IP: {"body": {"error": "no"}, "status": status, "headers": headers}})
-    client = InternetData(cache=False, retries=0, transport=stub.transport)
-    core: Core[Req] = Core(
-        Options(client=client, block_condition={"is_vpn": True}), SELECTORS.default
+FAILED = MIDDLEWARE["failedLookups"]
+FAILED_EXPECT: dict[str, Any] = FAILED["expect"]
+
+
+def _failing_client(case: dict[str, Any], *, asynchronous: bool = False) -> Any:
+    stub = Lookups(
+        {PUBLIC_IP: {"body": case["body"], "status": case["status"], "headers": case["headers"]}}
     )
+    kind = AsyncInternetData if asynchronous else InternetData
+    return kind(cache=False, retries=0, transport=stub.transport)
+
+
+def _evaluate_many(
+    flavor: str, case: dict[str, Any], clock: Clock, warnings: list[str], fail_closed: bool
+) -> Callable[[int], list[Lookup | None]]:
+    """Requests through one middleware of `flavor`, however many at a time."""
+    options: Options[Req] = Options(
+        block_condition=FAILED["condition"], fail_closed=fail_closed, on_warn=warnings.append
+    )
+    options.client = _failing_client(case, asynchronous=flavor == "async")
+    if flavor == "sync":
+        core = Core(options, SELECTORS.default, timer=clock)
+        return lambda count: [core.evaluate(Req()) for _ in range(count)]
+
+    runner = asyncio.Runner()
+    awaited = AsyncCore(options, SELECTORS.default, timer=clock)
+
+    async def evaluate(count: int) -> list[Lookup | None]:
+        return [await awaited.evaluate(Req()) for _ in range(count)]
+
+    return lambda count: runner.run(evaluate(count))
+
+
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+@pytest.mark.parametrize("fail_closed", [False, True], ids=["fail-open", "fail-closed"])
+@pytest.mark.parametrize("case", FAILED["cases"], ids=lambda c: c["name"])
+def test_corpus_a_failed_lookup_is_said_at_most_once_a_minute(
+    caplog: pytest.LogCaptureFixture, case: dict[str, Any], fail_closed: bool, flavor: str
+) -> None:
+    clock, warnings = Clock(), list[str]()
+    evaluate = _evaluate_many(flavor, case, clock, warnings, fail_closed)
+    log = case["log"]
+
+    def said() -> list[str]:
+        if log is not None and log["level"] == "warn":
+            assert caplog.records == [], "a warning goes to on_warn alone"
+            return warnings
+        assert warnings == [], "nothing for on_warn"
+        assert all(record.levelno == logging.ERROR for record in caplog.records)
+        return [record.getMessage() for record in caplog.records]
 
     with caplog.at_level(logging.DEBUG, logger="internetdata"):
-        lookup = core.evaluate(Req())
+        found = evaluate(25)
+        expect = FAILED_EXPECT["failClosed" if fail_closed else "failOpen"]
+        assert all(
+            lookup is not None and lookup.blocked is (not expect["passes"]) and lookup.result is None
+            for lookup in found
+        )
+        if log is None:
+            assert said() == [] and warnings == []
+            return
+        [line] = said()
+        assert log["names"] in line
+        outcome = "refused" if fail_closed else "let through"
+        assert outcome in line
+        assert PUBLIC_IP not in line
+        assert all(text not in line for text in case["body"].values())
 
-    assert lookup is not None and isinstance(lookup.error, InternetDataError)
-    assert lookup.error.kind != "quota_exceeded"
-    assert caplog.records == []
+        clock.now += log["atMostPerSeconds"] - 0.01
+        evaluate(1)
+        assert len(said()) == 1, "still inside the minute"
+        clock.now += 0.02
+        evaluate(2)
+        assert len(said()) == 2, "a minute on, once more"
+
+
+def test_a_failed_lookup_says_exactly_this(caplog: pytest.LogCaptureFixture) -> None:
+    cases = {case["name"]: case for case in FAILED["cases"]}
+    warnings: list[str] = []
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        for name in ("unknown-key", "server-fault"):
+            _evaluate_many("sync", cases[name], Clock(), warnings, False)(1)
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "internetdata: a lookup raised unauthorized: the API refused this API key, so requests "
+        "are not being checked. This one was let through, with nothing attached. Set a key that "
+        "works (logged at most once a minute)."
+    ]
+    assert warnings == [
+        "a lookup raised server_error, so this request was let through without being checked "
+        "(logged at most once a minute)."
+    ]
+
+
+def test_a_lookup_that_never_reaches_the_api_is_warned_of() -> None:
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    warnings: list[str] = []
+    client = InternetData(cache=False, retries=0, transport=httpx.MockTransport(down))
+    lookup = _core(client=client, on_warn=warnings.append).evaluate(Req())
+
+    assert lookup is not None and lookup.blocked is False
+    [line] = warnings
+    assert line.startswith("a lookup raised network,")
+
+
+def test_each_kind_of_failure_has_a_clock_of_its_own(caplog: pytest.LogCaptureFixture) -> None:
+    statuses = {"45.83.91.1": 429, "45.83.91.2": 401, "45.83.91.3": 503}
+    stub = Lookups(
+        {ip: {"body": {"error": "no"}, "status": status} for ip, status in statuses.items()}
+    )
+    client = InternetData(cache=False, retries=0, transport=stub.transport)
+    warnings: list[str] = []
+    core = _core(client=client, on_warn=warnings.append)
+
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        for ip in [*statuses, *statuses]:
+            core.evaluate(Req(ip=ip))
+
+    assert len(caplog.records) == 2 and len(warnings) == 1
+    assert "quota_exceeded" in caplog.records[0].getMessage()
+    assert "unauthorized" in caplog.records[1].getMessage()
+
+
+def test_an_on_warn_that_raises_never_fails_a_failed_lookup(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(_: str) -> None:
+        raise RuntimeError("sink down")
+
+    failing = _serving({"ip": PUBLIC_IP, "error": "boom"}, status=503)
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        lookup = _core(client=failing, on_warn=broken).evaluate(Req())
+
+    assert lookup is not None and lookup.blocked is False
+    assert "a lookup raised server_error" in caplog.records[0].getMessage()
+
+
+NO_KEY = MIDDLEWARE["noKey"]
+
+
+@pytest.mark.parametrize("kind", [Core, AsyncCore])
+@pytest.mark.parametrize("key", NO_KEY["keys"], ids=["none", "empty", "blank"])
+def test_corpus_a_middleware_built_with_no_key_warns_once(kind: Any, key: str | None) -> None:
+    warnings: list[str] = []
+    core = kind(Options(api_key=key, on_warn=warnings.append), SELECTORS.default)
+    assert len(warnings) == NO_KEY["warnings"]
+    assert NO_KEY["names"] in warnings[0]
+    assert warnings[0] == (
+        "no API key is set, so addresses are looked up on the small quota this server's own "
+        "address has, with the basic fields alone. Pass api_key, or a client of your own: "
+        "https://app.internetdata.io"
+    )
+    assert core.blocking is False
+
+
+def test_a_key_or_a_client_of_the_callers_warns_of_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    warnings: list[str] = []
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        Core(Options(api_key="k_1", on_warn=warnings.append), SELECTORS.default)
+        Core(Options(client=InternetData(), on_warn=warnings.append), SELECTORS.default)
+        AsyncCore(Options(client=AsyncInternetData(), on_warn=warnings.append), SELECTORS.default)
+    assert warnings == [] and caplog.records == []
 
 
 def test_a_guard_passes_a_spent_quota_unless_it_fails_closed() -> None:
@@ -899,7 +1045,7 @@ def test_selectors_read_what_they_say_they_read() -> None:
 def test_an_unresolvable_address_warns_and_does_not_block() -> None:
     warnings: list[str] = []
     core: Core[Req] = Core(
-        Options(block_condition={"is_vpn": True}, on_warn=warnings.append),
+        Options(api_key="k_1", block_condition={"is_vpn": True}, on_warn=warnings.append),
         lambda _: None,
     )
     lookup = core.evaluate(Req())

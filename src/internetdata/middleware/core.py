@@ -19,7 +19,7 @@ from typing import Generic, Literal, NamedTuple, TypeVar
 
 from cachetools import TLRUCache
 
-from .._core import DEFAULT_BASE_URL, check_retries, check_timeout
+from .._core import DEFAULT_BASE_URL, check_api_key, check_retries, check_timeout
 from ..aio import AsyncInternetData
 from ..bogon import carried, is_bogon, without_zone
 from ..client import InternetData
@@ -72,10 +72,23 @@ MAX_AGENTS_PER_ADDRESS = 4
 _AGENTS_TTL = 60 * 60.0
 _AGENTS_MAX_ADDRESSES = 10_000
 
-# The most often one middleware logs a lookup refused for a spent quota, in seconds: it is
-# the same on every request until the quota resets, so saying so once a minute is a signal and
-# once per request is an outage of its own. A capped answer shares the limit.
+# The most often one middleware says a lookup failed, in seconds, on each of three clocks: a
+# spent quota or a capped answer, a refused key, and a failure that passes by itself. Each is the
+# same on every request while it lasts, so saying so once a minute is a signal and once per
+# request is an outage of its own.
 CAPPED_LOG_INTERVAL = 60.0
+
+# Failures of the key, told at error level, and failures that pass by themselves, told as
+# warnings. Any other kind is told nowhere: a visitor can cause a ``bad_request``.
+_KEY_REFUSED = ("unauthorized", "forbidden")
+_TRANSIENT = ("network", "server_error", "rate_limited")
+
+# What a middleware built with no key warns of, once.
+_NO_KEY = (
+    "no API key is set, so addresses are looked up on the small quota this server's own address "
+    "has, with the basic fields alone. Pass api_key, or a client of your own: "
+    "https://app.internetdata.io"
+)
 
 # What the non-public-address warning is warned once by. Its message names the address, which a
 # visitor can write into a header the selector trusts, so keyed on the message it would be logged
@@ -222,8 +235,9 @@ class _Base(Generic[Req]):
         self._agents = _CrawlerAgents() if options.allow_bots else None
         self._warned: set[str] = set()
         self._timer = timer
-        self._capped_logged: float | None = None
-        self._capped_lock = threading.Lock()
+        # When each clock of CAPPED_LOG_INTERVAL last let a line through.
+        self._logged: dict[str, float] = {}
+        self._logged_lock = threading.Lock()
 
     @property
     def blocking(self) -> bool:
@@ -300,21 +314,65 @@ class _Base(Generic[Req]):
             agent_unsent=unsent,
         )
 
+    def _warn_unkeyed(self) -> None:
+        """Warn of a middleware that builds its own client with no key: it still works, on the
+        quota of the server's own address, which an unset environment variable reaches
+        silently."""
+        if self._options.client is None and check_api_key(self._options.api_key) is None:
+            self._warn(_NO_KEY)
+
     def _failed(self, ip: str, error: Exception) -> Lookup:
-        if isinstance(error, InternetDataError) and error.kind == "quota_exceeded":
-            self._log_spent(ip, error)
+        if isinstance(error, InternetDataError):
+            if error.kind == "quota_exceeded":
+                self._log_spent(ip, error)
+            elif error.kind in _KEY_REFUSED:
+                self._log_refused_key(error.kind)
+            elif error.kind in _TRANSIENT:
+                self._warn_unchecked(error.kind)
         return Lookup(blocked=self._options.fail_closed, ip=ip, error=error)
+
+    def _due(self, clock: str) -> bool:
+        """Whether `clock` lets another line through, noting that it did."""
+        now = self._timer()
+        with self._logged_lock:
+            last = self._logged.get(clock)
+            if last is not None and now - last < CAPPED_LOG_INTERVAL:
+                return False
+            self._logged[clock] = now
+        return True
+
+    def _log_refused_key(self, kind: str) -> None:
+        """A key the API refuses fails every lookup alike, and a site that fails open would run
+        unchecked, so it is logged at error level. The line holds nothing of the answer or the
+        request."""
+        if not self._due("key"):
+            return
+        _log.error(
+            "internetdata: a lookup raised %s: the API refused this API key, so requests are "
+            "not being checked. This one was %s, with nothing attached. Set a key that works "
+            "(logged at most once a minute).",
+            kind,
+            "refused" if self._options.fail_closed else "let through",
+        )
+
+    def _warn_unchecked(self, kind: str) -> None:
+        """A failure that passes by itself, told through ``on_warn`` again each minute it
+        lasts."""
+        if not self._due("transient"):
+            return
+        outcome = "refused" if self._options.fail_closed else "let through"
+        _say(
+            self._options.on_warn,
+            f"a lookup raised {kind}, so this request was {outcome} without being checked "
+            "(logged at most once a minute).",
+        )
 
     def _log_spent(self, ip: str, error: InternetDataError) -> None:
         """A spent quota, a ``429`` or a capped answer, fails every request alike until the
         quota resets, and a site that fails open would never see it, so it is logged at error
         level, at most once a minute for this middleware however many requests fail open."""
-        now = self._timer()
-        with self._capped_lock:
-            last = self._capped_logged
-            if last is not None and now - last < CAPPED_LOG_INTERVAL:
-                return
-            self._capped_logged = now
+        if not self._due("quota"):
+            return
         _log.error(
             "internetdata: the lookup for %s failed with %s: %s. The request is %s. Logged at "
             "most once a minute.",
@@ -361,6 +419,7 @@ class Core(_Base[Req]):
         if isinstance(client, AsyncInternetData):
             raise TypeError("Core needs a InternetData; use AsyncCore for an async client")
         self._client = client
+        self._warn_unkeyed()
 
     def evaluate(self, request: Req) -> Lookup | None:
         """Classify one request. Answers None when skip claimed it."""
@@ -402,6 +461,7 @@ class AsyncCore(_Base[Req]):
         if not isinstance(client, AsyncInternetData):
             raise TypeError("AsyncCore needs an AsyncInternetData; use Core for a sync client")
         self._client = client
+        self._warn_unkeyed()
 
     async def evaluate(self, request: Req) -> Lookup | None:
         """Classify one request. Answers None when skip claimed it."""
@@ -599,6 +659,10 @@ def _warn_once(
     if key in warned:
         return
     warned.add(key)
+    _say(on_warn, message)
+
+
+def _say(on_warn: Callable[[str], None] | None, message: str) -> None:
     if on_warn is None:
         _log.warning("%s", message)
         return
