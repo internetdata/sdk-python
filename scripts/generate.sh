@@ -75,5 +75,16 @@ for enum in entitlement_plan_tier standing database_format download_outcome \
 EOF
 done
 
+# A closed enum left in an answer would fail the whole call on the first value the API adds,
+# so one the list above misses stops generation. These alone stay closed: a request's two,
+# and IAM's, which this client never calls.
+for file in $(grep -l '(StrEnum):$' src/internetdata/_generated/models/*.py) ; do
+    grep -q '_missing_' "$file" && continue
+    case "$(basename "$file" .py)" in
+        oauth_authorize_code_challenge_method | oauth_authorize_response_type | account_credential_kind) ;;
+        *) echo "${file} is a closed enum: add it to the list of response enums" >&2 ; exit 1 ;;
+    esac
+done
+
 echo "src/internetdata/_generated <- spec/openapi.yaml"
 grep -m1 '^  version:' spec/openapi.yaml
