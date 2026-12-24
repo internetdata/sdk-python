@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.6.0 - 2026-12-24
+
+### Features
+
+- Middleware: a failed lookup and a missing key are logged ([`860e85d`](https://github.com/internetdata/sdk-python/commit/860e85d2d54eba8c806699f8070db411fa374021))
+- Middleware: report a misspelled bound operator by its path ([`bff7f37`](https://github.com/internetdata/sdk-python/commit/bff7f371012e2d52e2e930219372927c71464bfb))
+
+### Fixes
+
+- Middleware: cut a long User-Agent to the 1,024 bytes the API reads ([`8a482cc`](https://github.com/internetdata/sdk-python/commit/8a482cc268b467188d8cf735b632bb538c919ed8))
+- Middleware: a bound whose limit is no number is refused when built ([`6b3fbc3`](https://github.com/internetdata/sdk-python/commit/6b3fbc35d589cfab8800b08ac07dc1b36d34735e))
+- Middleware: an any-of entry with no term matches nothing ([`5df2f50`](https://github.com/internetdata/sdk-python/commit/5df2f50a575eb179a55efe0cf262bcf2a8cf555f))
+- Middleware: timeout=None and retries=None are the middleware's defaults ([`f9d3571`](https://github.com/internetdata/sdk-python/commit/f9d3571168b591fea187e662595c7c017a58419a))
+- AsyncInternetData: serve one event loop after another, or several at once ([`cae8dee`](https://github.com/internetdata/sdk-python/commit/cae8dee51b2fbc61f5f9c2c033b262221a2708f7))
+- Dependencies: floor certifi, h11, idna and anyio past their advisories ([`2b63ffd`](https://github.com/internetdata/sdk-python/commit/2b63ffd78123937b483268c86e939cbfedb849cc))
+- Middleware: allow_bots sends the User-Agent of 8 more named crawlers ([`0f7b080`](https://github.com/internetdata/sdk-python/commit/0f7b08003c7e92a5cf0d7695de6dc72721174661))
+
 ## 3.5.1 - 2026-12-23
 
 ### Fixes
