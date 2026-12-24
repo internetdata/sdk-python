@@ -15,7 +15,7 @@ from staging import PACKAGE
 
 from internetdata import InternetData
 
-# The only client staging has registered, already public in the CLI's source.
+# A client the server registers, already public in the CLI's source.
 CLIENT_ID = "internetdata-cli"
 
 # The console's device page. The API is served at the apex here, so a page derived from the

@@ -31,11 +31,14 @@ else
     upload="echo 'DRY_RUN: built and checked, uploading nothing'"
 fi
 
+# Exported and passed by name, so the token is never on docker's command line.
+export TWINE_PASSWORD="$PYPI_TOKEN"
+
 docker run --rm \
     -v "$PWD:/w" -v /w/dist \
     -w /w \
     -e TWINE_USERNAME=__token__ \
-    -e TWINE_PASSWORD="$PYPI_TOKEN" \
+    -e TWINE_PASSWORD \
     -e PIP_ROOT_USER_ACTION=ignore \
     "$PYTHON_IMAGE" sh -euc "
         pip install --quiet --upgrade pip build twine

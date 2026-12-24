@@ -4,10 +4,9 @@ The transfer is budgeted before it starts. `metadata` publishes a size per forma
 size is checked against the ceiling below FIRST, so a mistaken database ID can never
 quietly pull one of the multi-gigabyte families through CI.
 
-Nothing here hardcodes which families the key is licensed for. The organization behind the
-staging secret holds the two smallest published families and nothing else, but asserting
-their names would turn a license change into an SDK failure; what the suite pins is the
-RELATION - something licensed to transfer, something unlicensed to be refused.
+Nothing here hardcodes which families the key is licensed for, since asserting their names
+would turn a license change into an SDK failure; what the suite pins is the RELATION -
+something licensed to transfer, something unlicensed to be refused.
 """
 
 from __future__ import annotations
@@ -28,9 +27,8 @@ from internetdata import AsyncInternetData, Database, Format, InternetData, Inte
 
 FORMAT: Format = "csvgz"
 
-# 8 MiB. The families this key can reach are a few hundred bytes each and the largest in
-# the catalog is several GiB, so tripping this means the suite is pointed somewhere
-# unintended - which is exactly when a transfer must not go ahead.
+# 8 MiB. A file past it is not moved: either the suite is pointed somewhere unintended or the
+# family has outgrown CI, and the largest in the catalog are several GiB.
 CEILING = 8 << 20
 
 HEX_DIGEST = re.compile(r"^[0-9a-f]{64}$")
