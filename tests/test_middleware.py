@@ -718,7 +718,9 @@ def test_corpus_a_failed_lookup_is_said_at_most_once_a_minute(
         found = evaluate(25)
         expect = FAILED_EXPECT["failClosed" if fail_closed else "failOpen"]
         assert all(
-            lookup is not None and lookup.blocked is (not expect["passes"]) and lookup.result is None
+            lookup is not None
+            and lookup.blocked is (not expect["passes"])
+            and lookup.result is None
             for lookup in found
         )
         if log is None:
@@ -746,15 +748,17 @@ def test_a_failed_lookup_says_exactly_this(caplog: pytest.LogCaptureFixture) -> 
         for name in ("unknown-key", "server-fault"):
             _evaluate_many("sync", cases[name], Clock(), warnings, False)(1)
 
-    assert [record.getMessage() for record in caplog.records] == [
+    refused = (
         "internetdata: a lookup raised unauthorized: the API refused this API key, so requests "
         "are not being checked. This one was let through, with nothing attached. Set a key that "
         "works (logged at most once a minute)."
-    ]
-    assert warnings == [
+    )
+    unchecked = (
         "a lookup raised server_error, so this request was let through without being checked "
         "(logged at most once a minute)."
-    ]
+    )
+    assert [record.getMessage() for record in caplog.records] == [refused]
+    assert warnings == [unchecked]
 
 
 def test_a_lookup_that_never_reaches_the_api_is_warned_of() -> None:
