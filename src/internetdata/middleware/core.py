@@ -67,6 +67,10 @@ DEFAULT_RETRIES = 0
 #: The most crawler agents one address is looked up with while it is remembered.
 MAX_AGENTS_PER_ADDRESS = 4
 
+# All of a User-Agent the API reads, in bytes of UTF-8. More would only lengthen the lookup's
+# URL, and a URL too long fails the lookup, which lets the request through.
+_MAX_AGENT_BYTES = 1024
+
 # How long an address's crawler agents are remembered, from the first: the client's default
 # cache TTL. Addresses remembered at once are bounded too, so a flood of them cannot grow it.
 _AGENTS_TTL = 60 * 60.0
@@ -192,8 +196,9 @@ class Options(Generic[Req]):
     skip: Callable[[Req], bool] | None = None
     #: Where warnings go. Defaults to the "internetdata" logger.
     on_warn: Callable[[str], None] | None = None
-    #: Let a verified crawler through. On, the request's own ``User-Agent`` goes with its
-    #: lookup when it names a crawler and the client address is public, and a request whose answer's ``user_agent.verdict`` is
+    #: Let a verified crawler through. On, the request's own ``User-Agent``, its first 1,024
+    #: bytes, goes with its lookup when it names a crawler and the client address is public,
+    #: and a request whose answer's ``user_agent.verdict`` is
     #: ``verified`` is never refused, by ``block_condition`` or by a per-view guard; the
     #: answer is still attached. Any other agent, an absent or an empty header sends none,
     #: since the verdict could only be ``not_bot``. One address is looked up with at most
@@ -282,7 +287,10 @@ class _Base(Generic[Req]):
         if self._agents is None or self._user_agent is None:
             return None
         header = self._user_agent(request)
-        if not header or not names_crawler(header):
+        if not header:
+            return None
+        header = _cut_agent(header)
+        if not names_crawler(header):
             return None
         address = _public_address(ip)
         if address is None:
@@ -544,6 +552,18 @@ def verified(result: Result) -> bool:
 
 def _vouches_for_address(result: Result) -> bool:
     return result.bot is not None and result.bot.verified is True
+
+
+def _cut_agent(agent: str) -> str:
+    """The first 1,024 bytes of UTF-8 of `agent`, cut between two characters."""
+    raw = agent.encode("utf-8", "surrogatepass")
+    if len(raw) <= _MAX_AGENT_BYTES:
+        return agent
+    end = _MAX_AGENT_BYTES
+    # A byte 10xxxxxx is inside a character.
+    while raw[end] & 0xC0 == 0x80:
+        end -= 1
+    return raw[:end].decode("utf-8", "surrogatepass")
 
 
 def _public_address(ip: str) -> str | None:

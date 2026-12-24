@@ -743,6 +743,39 @@ def test_a_key_or_a_client_of_the_callers_warns_of_nothing(
     assert warnings == [] and caplog.records == []
 
 
+LONG_AGENT = MIDDLEWARE["longAgent"]
+
+
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+@pytest.mark.parametrize("agent", LONG_AGENT["agents"], ids=["ascii", "multibyte"])
+def test_corpus_a_long_agent_is_cut_and_still_refused(agent: dict[str, Any], flavor: str) -> None:
+    sent: list[str] = []
+    body = {**PAID, "ip": LONG_AGENT["ip"], "is_vpn": True}
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        sent.append(request.url.params["user_agent"])
+        return httpx.Response(200, json=body)
+
+    header = agent["prefix"] + agent["repeat"] * agent["times"]
+    request = Req({"user-agent": header}, ip=LONG_AGENT["ip"])
+    options: Options[Req] = Options(block_condition=LONG_AGENT["condition"], allow_bots=True)
+    transport = httpx.MockTransport(serve)
+
+    def agent_of(seen: Req) -> str | None:
+        return seen.headers.get("user-agent")
+
+    if flavor == "sync":
+        options.client = InternetData(transport=transport)
+        lookup = Core(options, SELECTORS.default, agent_of).evaluate(request)
+    else:
+        options.client = AsyncInternetData(transport=transport)
+        lookup = asyncio.run(AsyncCore(options, SELECTORS.default, agent_of).evaluate(request))
+
+    assert lookup is not None and lookup.blocked is LONG_AGENT["expect"]["blocked"]
+    assert len(sent) == LONG_AGENT["expect"]["requests"]
+    assert sent[0].encode() == header.encode()[: agent["sentBytes"]]
+
+
 def test_a_guard_passes_a_spent_quota_unless_it_fails_closed() -> None:
     lookup = _spent_core().evaluate(Req())
     assert lookup is not None
