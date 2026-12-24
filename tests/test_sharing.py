@@ -7,11 +7,12 @@ async call in an event loop of its own: sharing needs the callers in one.
 from __future__ import annotations
 
 import asyncio
+import http.server
 import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Self
 
 import httpx
 import pytest
@@ -280,3 +281,99 @@ def test_a_client_without_a_cache_shares_nothing(kind: str) -> None:
 
         asyncio.run(main())
     assert len(origin.paths) == 5
+
+
+class KeptAlive:
+    """A local API on HTTP/1.1, so a client keeps its connection and reuses it. A lookup
+    answers its address, and a download redirects to the file."""
+
+    def __init__(self, delay: float = 0.0) -> None:
+        self.paths: list[str] = []
+        paths = self.paths
+        lock = threading.Lock()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self) -> None:
+                path = self.path.partition("?")[0]
+                with lock:
+                    paths.append(path)
+                time.sleep(delay)
+                if path == "/blob":
+                    self.send(200, b"rows", {})
+                elif path.startswith("/api/v2/database/"):
+                    self.send(302, b"", {"Location": f"{url}/blob"})
+                else:
+                    body = json.dumps(answer(path.removeprefix("/"))).encode()
+                    self.send(200, body, {"Content-Type": "application/json"})
+
+            def send(self, status: int, body: bytes, headers: dict[str, str]) -> None:
+                self.send_response(status)
+                for name, value in {**headers, "Content-Length": str(len(body))}.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_: Any) -> None:
+                pass
+
+        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        url = self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
+
+    def __enter__(self) -> Self:
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+
+def test_one_async_client_serves_one_event_loop_after_another() -> None:
+    with KeptAlive() as server:
+        client = AsyncInternetData("k_1", base_url=server.url)
+
+        async def look(ip: str) -> str:
+            found = await client.lookup(ip)
+            assert await client.database.download_bytes("bogon_ip_v1", "csvgz") == b"rows"
+            return found.ip
+
+        addresses = ["45.83.91.1", "45.83.91.2", "45.83.91.3"]
+        assert [asyncio.run(look(ip)) for ip in addresses] == addresses
+        # The cache is shared by the loops.
+        assert asyncio.run(client.lookup("45.83.91.1")).ip == "45.83.91.1"
+    assert [path for path in server.paths if path.count("/") == 1 and path != "/blob"] == [
+        f"/{ip}" for ip in addresses
+    ]
+
+
+def test_event_loops_running_at_once_share_no_request() -> None:
+    with KeptAlive(delay=STAGGER) as server:
+        client = AsyncInternetData("k_1", base_url=server.url)
+        found: list[str] = []
+
+        def run() -> None:
+            found.append(asyncio.run(client.lookup("45.83.91.1")).ip)
+
+        threads = [threading.Thread(target=run) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+            time.sleep(STAGGER / 4)
+        for thread in threads:
+            thread.join(10)
+    assert found == ["45.83.91.1", "45.83.91.1"]
+
+
+def test_a_closed_client_stays_closed_on_every_event_loop() -> None:
+    with KeptAlive() as server:
+        client = AsyncInternetData("k_1", base_url=server.url)
+
+        async def look_and_close() -> None:
+            async with client:
+                await client.lookup("45.83.91.1")
+
+        asyncio.run(look_and_close())
+        with pytest.raises(RuntimeError, match="closed"):
+            asyncio.run(client.lookup("45.83.91.2"))
+        asyncio.run(client.aclose())

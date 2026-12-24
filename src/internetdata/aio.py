@@ -10,9 +10,10 @@ from __future__ import annotations
 import asyncio
 import builtins
 import os
+import threading
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from types import TracebackType
-from typing import Any, Self, TypeVar
+from typing import Any, NamedTuple, Self, TypeVar
 
 import httpx
 
@@ -123,6 +124,14 @@ __all__ = ["AsyncDatabaseApi", "AsyncInternetData", "AsyncOauthApi"]
 T = TypeVar("T")
 
 
+class _PerLoop(NamedTuple):
+    """What one event loop holds: its connections, and the requests its tasks share."""
+
+    client: AuthenticatedClient
+    transfer: httpx.AsyncClient
+    flights: Flights
+
+
 class AsyncInternetData:
     """A client for the InternetData API, for asyncio.
 
@@ -130,6 +139,10 @@ class AsyncInternetData:
     bogon short-circuit, and `api_key` is the same: create a free key in the console at
     https://app.internetdata.io. Close it with `await client.aclose()`, or use it as an
     async context manager.
+
+    One client may serve one event loop after another, as each `asyncio.run` is, or several
+    at once: each loop gets connections and requests in flight of its own, and the cache is
+    shared by them all.
     """
 
     database: AsyncDatabaseApi
@@ -156,13 +169,21 @@ class AsyncInternetData:
         # Built before any connection, so a size or TTL no cache can keep is refused with
         # nothing opened.
         self._cache = Cache(cache_max_size, cache_ttl) if cache else None
-        self._client = build_client(api_key, base_url, timeout, transport)
+
+        def connections() -> tuple[AuthenticatedClient, httpx.AsyncClient]:
+            return (
+                build_client(api_key, base_url, timeout, transport),
+                build_async_transfer_client(timeout, transport),
+            )
+
+        # Built now, so what they refuse is refused here, and handed to the first loop.
+        self._connect = connections
+        self._unused: tuple[AuthenticatedClient, httpx.AsyncClient] | None = connections()
+        self._loops: dict[asyncio.AbstractEventLoop, _PerLoop] = {}
+        self._loops_lock = threading.Lock()
+        self._closed = False
         self._base_url = base_url
         self._oauth_base = oauth_base(base_url)
-        self._transfer = build_async_transfer_client(timeout, transport)
-        # Only a client that caches shares a request: without a cache every lookup is
-        # served, as `cache=False` promises.
-        self._flights = Flights(lambda: asyncio.get_running_loop().create_future())
         self._concurrency = concurrency
         self._retries = check_retries(retries)
         self._timeout = timeout
@@ -225,9 +246,10 @@ class AsyncInternetData:
             hit = self._cache.get(key)
             if hit is not None:
                 return hit
-            led, joined = self._flights.board([key])
+            flights = self._here().flights
+            led, joined = flights.board([key])
             if key in led:
-                return await self._lead(key, led[key], retries, timeout)
+                return await self._lead(flights, key, led[key], retries, timeout)
             try:
                 # Shielded, so a waiter cancelled cancels only itself.
                 result: Result = await asyncio.shield(joined[key])
@@ -238,7 +260,7 @@ class AsyncInternetData:
                 continue
 
     async def _lead(
-        self, key: Key, flight: Any, retries: float | None, timeout: float | None
+        self, flights: Flights, key: Key, flight: Any, retries: float | None, timeout: float | None
     ) -> Result:
         assert self._cache is not None
         try:
@@ -248,13 +270,13 @@ class AsyncInternetData:
             if result is None:
                 result = await self._serve(key, retries, timeout)
         except InternetDataError as err:
-            self._flights.land(key, flight, err)
+            flights.land(key, flight, err)
             raise
         except BaseException:
-            self._flights.land(key, flight, Abandoned())
+            flights.land(key, flight, Abandoned())
             raise
         self._cache.put(key, result)
-        self._flights.land(key, flight, result)
+        flights.land(key, flight, result)
         return result
 
     async def _serve(self, key: Key, retries: float | None, timeout: float | None) -> Result:
@@ -444,11 +466,8 @@ class AsyncInternetData:
         # boarded before any chunk is built. A request that landed since the cache was read
         # cached its answer first, so a led address is looked up there once more before it
         # is sent. Each address carries one agent here, so the address alone keys the rest.
-        boarded = (
-            self._flights.board([(ip, agents.get(ip)) for ip in pending])
-            if self._cache is not None
-            else ({}, {})
-        )
+        flights = self._here().flights if pending and self._cache is not None else None
+        boarded = flights.board([(ip, agents.get(ip)) for ip in pending]) if flights else ({}, {})
         led = {key[0]: flight for key, flight in boarded[0].items()}
         joined = {key[0]: flight for key, flight in boarded[1].items()}
         send: list[str] = []
@@ -457,8 +476,8 @@ class AsyncInternetData:
                 continue
             key: Key = (ip, agents.get(ip))
             hit = self._cache.get(key) if ip in led and self._cache is not None else None
-            if hit is not None:
-                self._flights.land(key, led[ip], hit)
+            if flights and hit is not None:
+                flights.land(key, led[ip], hit)
                 answers[ip] = hit
                 continue
             send.append(ip)
@@ -469,15 +488,18 @@ class AsyncInternetData:
 
                 async def one(chunk: list[str]) -> dict[str, Result | InternetDataError]:
                     async with gate:
-                        return await self._lookup_chunk(chunk, agents, retries, timeout, led)
+                        return await self._lookup_chunk(
+                            chunk, agents, retries, timeout, flights, led
+                        )
 
                 for chunk_answers in await asyncio.gather(
                     *(one(chunk) for chunk in chunked(send, BATCH_MAX))
                 ):
                     answers.update(chunk_answers)
         finally:
-            for ip, flight in led.items():
-                self._flights.land((ip, agents.get(ip)), flight, Abandoned())
+            if flights:
+                for ip, flight in led.items():
+                    flights.land((ip, agents.get(ip)), flight, Abandoned())
         for ip, flight in joined.items():
             try:
                 answers[ip] = await asyncio.shield(flight)
@@ -503,6 +525,7 @@ class AsyncInternetData:
         agents: dict[str, str],
         retries: float | None,
         timeout: float | None,
+        flights: Flights | None,
         led: dict[str, Any],
     ) -> dict[str, Result | InternetDataError]:
         async def call() -> dict[str, Any]:
@@ -525,13 +548,18 @@ class AsyncInternetData:
             key: Key = (ip, agents.get(ip))
             if self._cache is not None and isinstance(answer, Result):
                 self._cache.put(key, answer)
-            if ip in led:
-                self._flights.land(key, led[ip], answer)
+            if flights and ip in led:
+                flights.land(key, led[ip], answer)
         return answers
 
     async def aclose(self) -> None:
-        await self._client.get_async_httpx_client().aclose()
-        await self._transfer.aclose()
+        """Close this client. Connections another event loop opened and left are dropped."""
+        if self._closed and asyncio.get_running_loop() not in self._loops:
+            return
+        here = self._here()
+        self._closed = True
+        await here.client.get_async_httpx_client().aclose()
+        await here.transfer.aclose()
 
     async def __aenter__(self) -> Self:
         return self
@@ -543,6 +571,35 @@ class AsyncInternetData:
         tb: TracebackType | None,
     ) -> None:
         await self.aclose()
+
+    # The running loop's own. A connection belongs to the loop that opened it, and so does a
+    # future: shared with a second loop, each failed some lookups there with a bare
+    # `RuntimeError`. A closed loop's are dropped once another loop arrives.
+    def _here(self) -> _PerLoop:
+        loop = asyncio.get_running_loop()
+        with self._loops_lock:
+            here = self._loops.get(loop)
+            if here is not None:
+                return here
+            if self._closed:
+                raise RuntimeError("Cannot send a request, as the client has been closed.")
+            for gone in [other for other in self._loops if other.is_closed()]:
+                del self._loops[gone]
+            client, transfer = self._unused or self._connect()
+            self._unused = None
+            # Only a client that caches shares a request: without a cache every lookup is
+            # served, as `cache=False` promises.
+            flights = Flights(loop.create_future)
+            here = self._loops[loop] = _PerLoop(client, transfer, flights)
+            return here
+
+    @property
+    def _client(self) -> AuthenticatedClient:
+        return self._here().client
+
+    @property
+    def _transfer(self) -> httpx.AsyncClient:
+        return self._here().transfer
 
     # A per-call timeout, checked, or the client's own when the call gave none.
     def _bound(self, timeout: float | None) -> float | None:
