@@ -25,7 +25,7 @@ class BatchLookupRequest:
         domains (list[str] | Unset): Domains.
         user_agents (BatchLookupRequestUserAgents | Unset): Each address's `User-Agent`, keyed by the string it is sent
             as in `ips`. From the scale tier, that address's answer then carries `user_agent`, as a single lookup's does.
-            Never kept.
+            Nothing sent with a lookup feeds our data.
     """
 
     ips: list[str] | Unset = UNSET
