@@ -774,6 +774,46 @@ def test_a_failed_lookup_says_exactly_this(caplog: pytest.LogCaptureFixture) -> 
     assert warnings == [unchecked]
 
 
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+def test_a_404_says_to_check_the_base_url_and_never_holds_it(
+    caplog: pytest.LogCaptureFixture, flavor: str
+) -> None:
+    def serve(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": "no route here"})
+
+    kind: Any = InternetData if flavor == "sync" else AsyncInternetData
+    options: Options[Req] = Options(block_condition={"is_vpn": True})
+    options.client = kind(
+        base_url="https://someone:hunter2@wrong.example/base",
+        transport=httpx.MockTransport(serve),
+        retries=0,
+    )
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        if flavor == "sync":
+            Core(options, SELECTORS.default).evaluate(Req())
+        else:
+            asyncio.run(AsyncCore(options, SELECTORS.default).evaluate(Req()))
+
+    [record] = caplog.records
+    assert record.levelno == logging.ERROR
+    assert record.getMessage() == (
+        "internetdata: a lookup raised bad_request: it was answered with a 404, which the API "
+        "never sends for an address, so requests are not being checked. This one was let "
+        "through, with nothing attached. Check the base URL (logged at most once a minute)."
+    )
+
+
+@pytest.mark.parametrize("status", [400, 402, 405, 414, 422])
+def test_no_other_bad_request_is_logged(caplog: pytest.LogCaptureFixture, status: int) -> None:
+    warnings: list[str] = []
+    failing = _serving({"error": "no"}, status=status)
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        lookup = _core(client=failing, on_warn=warnings.append).evaluate(Req())
+
+    assert lookup is not None and lookup.blocked is False
+    assert caplog.records == [] and warnings == []
+
+
 def test_a_lookup_that_never_reaches_the_api_is_warned_of() -> None:
     def down(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)

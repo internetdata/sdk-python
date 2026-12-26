@@ -83,7 +83,8 @@ _AGENTS_MAX_ADDRESSES = 10_000
 CAPPED_LOG_INTERVAL = 60.0
 
 # Failures of the key, told at error level, and failures that pass by themselves, told as
-# warnings. Any other kind is told nowhere: a visitor can cause a ``bad_request``.
+# warnings. Any other kind is told nowhere, since a visitor can cause a ``bad_request``, but for
+# one carrying a 404: the API answers no address with one, so the base URL names no lookup API.
 _KEY_REFUSED = ("unauthorized", "forbidden")
 _TRANSIENT = ("network", "server_error", "rate_limited")
 
@@ -195,7 +196,8 @@ class Options(Generic[Req]):
     #: Skip classification for this request entirely.
     skip: Callable[[Req], bool] | None = None
     #: Where warnings go, a lookup that failed in passing included. Defaults to the
-    #: "internetdata" logger, where a refused key and a spent quota are logged as errors.
+    #: "internetdata" logger, where a refused key, a spent quota and a lookup answered with a
+    #: 404, a wrong ``base_url``, are logged as errors.
     on_warn: Callable[[str], None] | None = None
     #: Let a verified crawler through. On, the request's own ``User-Agent``, its first 1,024
     #: bytes, goes with its lookup when it names a crawler and the client address is public,
@@ -341,6 +343,8 @@ class _Base(Generic[Req]):
                 self._log_refused_key(error.kind)
             elif error.kind in _TRANSIENT:
                 self._warn_unchecked(error.kind)
+            elif error.kind == "bad_request" and error.status == 404:
+                self._log_wrong_base_url()
         return Lookup(blocked=self._options.fail_closed, ip=ip, error=error)
 
     def _due(self, clock: str) -> bool:
@@ -364,6 +368,19 @@ class _Base(Generic[Req]):
             "not being checked. This one was %s, with nothing attached. Set a key that works "
             "(logged at most once a minute).",
             kind,
+            "refused" if self._options.fail_closed else "let through",
+        )
+
+    def _log_wrong_base_url(self) -> None:
+        """A base URL naming no lookup API fails every lookup alike, so it is logged at error
+        level, on the refused key's clock. The line holds nothing of the answer or the request,
+        and not the base URL, which may hold a password."""
+        if not self._due("key"):
+            return
+        _log.error(
+            "internetdata: a lookup raised bad_request: it was answered with a 404, which the "
+            "API never sends for an address, so requests are not being checked. This one was "
+            "%s, with nothing attached. Check the base URL (logged at most once a minute).",
             "refused" if self._options.fail_closed else "let through",
         )
 
