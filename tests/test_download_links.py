@@ -117,6 +117,12 @@ def test_a_link_that_cannot_be_fetched_is_a_network_error_that_never_holds_it(
     err = refused.value
     assert err.kind == "network", err
     assert err.__cause__ is None
+    # httpx's own error holds the request, so no error left on this one may hold the link.
+    held: BaseException | None = err
+    while held is not None:
+        request = getattr(held, "_request", None)
+        assert request is None or "sig0123456789" not in str(request.url), repr(held)
+        held = held.__cause__ or held.__context__
     trace = "".join(traceback.format_exception(err))
     assert "sig0123456789" not in f"{err} {err!r} {trace}"
     assert list(tmp_path.iterdir()) == [], "a failed download leaves no file"

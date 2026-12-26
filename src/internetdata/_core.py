@@ -17,7 +17,7 @@ import secrets
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import IO, Any, TypeVar, cast
@@ -247,15 +247,29 @@ def check_port(url: httpx.URL) -> None:
         raise InternetDataError("network", "the URL's port is not between 0 and 65535")
 
 
-@contextlib.contextmanager
-def transfer_errors(status: int | None = None) -> Iterator[None]:
-    """A failure to fetch or read a download as this library's `network` error, a link httpx
-    cannot parse or a host it cannot encode included. `from None`, since httpx's own error
-    holds the request, and with it the signed link. A full disk stays an `OSError`."""
+# What fetching and reading a download raise: a link httpx cannot parse or a host it cannot
+# encode included. A full disk stays an `OSError`.
+_TRANSFER_FAILURES = (httpx.HTTPError, httpx.InvalidURL, UnicodeError)
+
+
+def transferred(step: Callable[[], T], status: int | None = None) -> T:
+    """`step`, its failure to fetch or read a download raised as this library's `network`
+    error. Raised outside the `except`, so the error holds neither a cause nor a context:
+    httpx's own error holds the request, and with it the signed link."""
     try:
-        yield
-    except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
-        raise InternetDataError("network", str(exc) or type(exc).__name__, status) from None
+        return step()
+    except _TRANSFER_FAILURES as exc:
+        failure = InternetDataError("network", str(exc) or type(exc).__name__, status)
+    raise failure
+
+
+async def transferred_async(step: Callable[[], Awaitable[T]], status: int | None = None) -> T:
+    """`transferred`, awaited."""
+    try:
+        return await step()
+    except _TRANSFER_FAILURES as exc:
+        failure = InternetDataError("network", str(exc) or type(exc).__name__, status)
+    raise failure
 
 
 def check_api_key(api_key: str | None) -> str | None:
