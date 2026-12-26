@@ -87,11 +87,44 @@ POLL_DEADLINE_CAP = 2**62
 T = TypeVar("T")
 
 
+def split_login(base_url: str) -> tuple[str, httpx.BasicAuth | None]:
+    """`base_url` without the user and password inside it, and the header they make.
+
+    Kept in the URL, they were printed by httpx's own request log and by whatever dumped the
+    client, and `authorization_url` put them in a link for a visitor's browser. httpx made
+    this same header from them, over the API key's, so what a request carries is unchanged.
+
+    A base URL holding one that no request could be sent to is refused, and not repeated."""
+    if "@" not in base_url:
+        return base_url, None
+    try:
+        url = httpx.URL(base_url)
+    except httpx.InvalidURL:
+        url = None
+    # An `@` in the query or the fragment is a password holding an unescaped `#` or `?`. Raised
+    # outside the `except`, since httpx's message can quote part of that password.
+    if (
+        url is None
+        or url.scheme not in ("http", "https")
+        or not url.host
+        or "@" in url.query.decode() + url.fragment
+    ):
+        raise ValueError(
+            "base_url holds a user or a password, and is no http or https URL that a request "
+            "can be sent to"
+        )
+    if not url.userinfo:
+        return base_url, None
+    auth = httpx.BasicAuth(url.username, url.password) if url.username or url.password else None
+    return str(url.copy_with(userinfo=b"")), auth
+
+
 def build_client(
     api_key: str | None,
     base_url: str,
     timeout: float | None,
     transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None,
+    auth: httpx.BasicAuth | None = None,
 ) -> AuthenticatedClient:
     """The generated client, wired for one of ours.
 
@@ -108,6 +141,8 @@ def build_client(
     httpx_args: dict[str, Any] = {}
     if transport is not None:
         httpx_args["transport"] = transport
+    if auth is not None:
+        httpx_args["auth"] = auth
     headers = {"User-Agent": user_agent()}
     if api_key is None:
         # Every generated endpoint function types `client` as `AuthenticatedClient` because
