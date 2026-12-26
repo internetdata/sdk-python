@@ -56,7 +56,7 @@ A member your plan does not include reads `None`, the company and the bot detail
 
 `is_ispproxy` and `ispproxy` are on a paid plan that includes them too: an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy (`is_dcproxy`). `ispproxy` names the proxy network where one is known and how sure we are (`confidence`: `high`, `medium` or `low`), and is empty when `is_ispproxy` is false.
 
-`is_place` is on a paid plan: whether the address's range serves a place, such as an airport, a hotel or a campus. `place` is on a paid plan that includes it, and names the place (`category`, `name`, `brand`, `city`, `country`, `iata` for an airport, and `confidence`: `high` or `medium`); it is empty when `is_place` is false. A plan that includes the place's own point adds `latitude` and `longitude`, each a float, or `None` where the point is not known, never `0`.
+`is_place` is on a paid plan: whether the address's range serves a place, such as an airport, a hotel or a campus. `place` is on a paid plan that includes it, and names the place (`category`, `name`, `brand`, `city`, `region`, `country`, `iata` for an airport, and `confidence`: `high` or `medium`); it is empty when `is_place` is false. A plan that includes the place's point adds `latitude` and `longitude`, each a float, or `None` for a place that moves, never `0`, and `coord_precision`, which says what they point at: `place`, `address`, `postal_code` or `city`.
 
 ```python
 if result.is_place:

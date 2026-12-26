@@ -636,10 +636,12 @@ class PlaceDetail:
     `category` is one of IP Place's, a list that grows, and `iata` an airport's three-letter
     code, empty for any other place. `name` and `brand` are empty where not known, `name` also
     for a place that moves. `city` and `country` are the place's, or the range's where the
-    place's are not known. `confidence` is `high` or `medium`: how sure we are that the range
-    serves the place, `medium` less sure than `high`. `latitude` and `longitude` are the
-    place's own point, on a plan that includes it: None where the answer leaves them out and
-    where the API serves `null` for a place whose point it does not know, never 0.
+    place's are not known, and `region` is the state or province that city is in. `confidence`
+    is `high` or `medium`: how sure we are that the range serves the place, `medium` less sure
+    than `high`. `latitude` and `longitude`, on a plan that includes them, are as exact as
+    `coord_precision` says: `place`, `address`, `postal_code` or `city`, and empty for a place
+    that moves. They are None where the answer leaves them out and where the API serves `null`,
+    for a place that moves, never 0.
     """
 
     category: str | None = None
@@ -651,6 +653,8 @@ class PlaceDetail:
     country: str | None = None
     iata: str | None = None
     confidence: str | None = None
+    coord_precision: str | None = None
+    region: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

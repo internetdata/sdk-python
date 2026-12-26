@@ -1,8 +1,8 @@
 """IP Place: `is_place` and `place`, and the place's own point.
 
-The point is the spec's first nullable member: `latitude` and `longitude` are numbers, or `null`
-where the place's point is not known, and a null reads as None on every call, never 0. A string
-or a bool there is the server's failure, as any wrong-typed member is.
+The point is the one pair of members the spec lets a lookup send as `null`: `latitude` and
+`longitude` are numbers, or `null` for a place that moves, and a null reads as None on every
+call, never 0. A string or a bool there is the server's failure, as any wrong-typed member is.
 """
 
 from __future__ import annotations
@@ -67,14 +67,16 @@ def test_a_place_with_a_point_reads_its_numbers_as_floats(
     assert result.is_place is True
     assert result.place == PlaceDetail(
         category="airport",
-        name="Heathrow Airport",
+        name="London Heathrow Airport",
         brand="Heathrow Airport Holdings",
-        latitude=51.4775,
-        longitude=-0.46139,
-        city="West Drayton",
+        latitude=51.472,
+        longitude=-0.46145,
+        city="London",
         country="GB",
         iata="LHR",
         confidence="medium",
+        coord_precision="place",
+        region="England",
     )
     assert result.place is not None
     assert isinstance(result.place.latitude, float)
@@ -166,6 +168,6 @@ def test_the_generated_model_reads_a_null_point_as_none_and_a_number_as_it_is() 
 
     assert null_point.place.latitude is None  # type: ignore[union-attr]
     assert null_point.place.longitude is None  # type: ignore[union-attr]
-    assert with_point.place.latitude == 51.4775  # type: ignore[union-attr]
-    assert with_point.place.longitude == -0.46139  # type: ignore[union-attr]
+    assert with_point.place.latitude == 51.472  # type: ignore[union-attr]
+    assert with_point.place.longitude == -0.46145  # type: ignore[union-attr]
     assert null_point.is_place is True

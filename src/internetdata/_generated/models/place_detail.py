@@ -19,9 +19,16 @@ class PlaceDetail:
             `university`: one of IP Place's categories, which grow over time.
         name (str | Unset): The place's name, empty where it is not known or the place moves.
         brand (str | Unset): The brand or chain the place belongs to, empty where none is known.
-        latitude (float | None | Unset): The place's own latitude, `null` where it is not known. On the max tier.
-        longitude (float | None | Unset): The place's own longitude, `null` where it is not known. On the max tier.
+        latitude (float | None | Unset): The place's latitude, as exact as `coord_precision` says; `null` for a place
+            that moves. On the max tier.
+        longitude (float | None | Unset): The place's longitude, as exact as `coord_precision` says; `null` for a place
+            that moves. On the max tier.
+        coord_precision (str | Unset): What `latitude` and `longitude` point at: `place`, the place itself; `address`,
+            its street address; `postal_code` or `city`, the center of either. Empty for a place that moves. On the max
+            tier.
         city (str | Unset): The place's city, or the range's where the place's is not known; empty for a place that
+            moves.
+        region (str | Unset): The region (state or province) that city is in, empty where it has none or the place
             moves.
         country (str | Unset): ISO 3166 country code of the place, or of the range where the place's is not known.
         iata (str | Unset): An airport's three-letter IATA code, empty for any other place.
@@ -34,7 +41,9 @@ class PlaceDetail:
     brand: str | Unset = UNSET
     latitude: float | None | Unset = UNSET
     longitude: float | None | Unset = UNSET
+    coord_precision: str | Unset = UNSET
     city: str | Unset = UNSET
+    region: str | Unset = UNSET
     country: str | Unset = UNSET
     iata: str | Unset = UNSET
     confidence: str | Unset = UNSET
@@ -59,7 +68,11 @@ class PlaceDetail:
         else:
             longitude = self.longitude
 
+        coord_precision = self.coord_precision
+
         city = self.city
+
+        region = self.region
 
         country = self.country
 
@@ -80,8 +93,12 @@ class PlaceDetail:
             field_dict["latitude"] = latitude
         if longitude is not UNSET:
             field_dict["longitude"] = longitude
+        if coord_precision is not UNSET:
+            field_dict["coord_precision"] = coord_precision
         if city is not UNSET:
             field_dict["city"] = city
+        if region is not UNSET:
+            field_dict["region"] = region
         if country is not UNSET:
             field_dict["country"] = country
         if iata is not UNSET:
@@ -118,7 +135,11 @@ class PlaceDetail:
 
         longitude = _parse_longitude(d.pop("longitude", UNSET))
 
+        coord_precision = d.pop("coord_precision", UNSET)
+
         city = d.pop("city", UNSET)
+
+        region = d.pop("region", UNSET)
 
         country = d.pop("country", UNSET)
 
@@ -132,7 +153,9 @@ class PlaceDetail:
             brand=brand,
             latitude=latitude,
             longitude=longitude,
+            coord_precision=coord_precision,
             city=city,
+            region=region,
             country=country,
             iata=iata,
             confidence=confidence,

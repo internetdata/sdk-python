@@ -1351,14 +1351,16 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
             and result.place
             == PlaceDetail(
                 category="airport",
-                name="Heathrow Airport",
+                name="London Heathrow Airport",
                 brand="Heathrow Airport Holdings",
-                latitude=51.4775,
-                longitude=-0.46139,
-                city="West Drayton",
+                latitude=51.472,
+                longitude=-0.46145,
+                city="London",
                 country="GB",
                 iata="LHR",
                 confidence="medium",
+                coord_precision="place",
+                region="England",
             )
         ),
     ),

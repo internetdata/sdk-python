@@ -353,6 +353,7 @@ def test_a_place_condition_blocks_a_served_place_and_is_a_plan_gap_on_a_free_ans
         {"place": {"category": "airport"}},
         {"place": {"category": ["hotel", "AIRPORT"], "iata": "lhr"}},
         {"place": {"latitude": {"gte": 51}}},
+        {"place": {"region": "england", "coord_precision": "place"}},
     ):
         blocking = _core(client=_serving(served), block_condition=condition)
         lookup = blocking.evaluate(Req(ip=served["ip"]))
