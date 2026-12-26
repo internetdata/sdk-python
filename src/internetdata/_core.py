@@ -294,10 +294,10 @@ def check_address(ip: object) -> str:
             pass
     elif _is_address_object(ip):
         return str(ip)
+    # Never the text itself, which a visitor may have written.
     raise InternetDataError(
         "bad_request",
-        f"{ip!r} is not an IP address: look an AS up with lookup_asn, and a domain with "
-        "lookup_domain",
+        "not an IP address: look up an AS with lookup_asn, and a domain with lookup_domain",
     )
 
 
