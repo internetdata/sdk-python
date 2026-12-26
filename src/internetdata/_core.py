@@ -218,6 +218,7 @@ def build_transfer_client(
         timeout=httpx.Timeout(None, connect=timeout),
         transport=transport,
         follow_redirects=True,
+        event_hooks={"request": [lambda req: check_port(req.url)]},
     )
 
 
@@ -225,12 +226,36 @@ def build_async_transfer_client(
     timeout: float | None, transport: httpx.AsyncBaseTransport | None
 ) -> httpx.AsyncClient:
     """`build_transfer_client`, for asyncio."""
+
+    async def check(req: httpx.Request) -> None:
+        check_port(req.url)
+
     return httpx.AsyncClient(
         headers={"User-Agent": user_agent()},
         timeout=httpx.Timeout(None, connect=timeout),
         transport=transport,
         follow_redirects=True,
+        event_hooks={"request": [check]},
     )
+
+
+def check_port(url: httpx.URL) -> None:
+    """Refuse a port that is none, which httpx lets through: past 65535 the sync client's
+    socket connected to the number's low 16 bits, another service's port, and the async one
+    raised a raw `ExceptionGroup`, as it did for a negative one."""
+    if url.port is not None and not 0 <= url.port <= 65535:
+        raise InternetDataError("network", "the URL's port is not between 0 and 65535")
+
+
+@contextlib.contextmanager
+def transfer_errors(status: int | None = None) -> Iterator[None]:
+    """A failure to fetch or read a download as this library's `network` error, a link httpx
+    cannot parse or a host it cannot encode included. `from None`, since httpx's own error
+    holds the request, and with it the signed link. A full disk stays an `OSError`."""
+    try:
+        yield
+    except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+        raise InternetDataError("network", str(exc) or type(exc).__name__, status) from None
 
 
 def check_api_key(api_key: str | None) -> str | None:
@@ -704,6 +729,12 @@ def exchange(http: httpx.Client, req: httpx.Request, bound: float | None) -> htt
     a thread of its own and the caller waits at most `bound` for it; one abandoned stops at
     its next chunk, or at the per-phase bound `req` also carries.
     """
+    with _host_errors():
+        check_port(req.url)
+        return _exchange(http, req, bound)
+
+
+def _exchange(http: httpx.Client, req: httpx.Request, bound: float | None) -> httpx.Response:
     if bound is None:
         return http.send(req)
     finished = threading.Event()
@@ -735,6 +766,24 @@ async def exchange_async(
 ) -> httpx.Response:
     """`exchange`, awaited. Cancelling the attempt closes its connection, so no thread is
     needed to leave it behind."""
+    with _host_errors():
+        check_port(req.url)
+        return await _exchange_async(http, req, bound)
+
+
+# A host no resolver can encode, the API's own or one a redirect names, was a raw
+# `UnicodeError` out of the call.
+@contextlib.contextmanager
+def _host_errors() -> Iterator[None]:
+    try:
+        yield
+    except UnicodeError as exc:
+        raise InternetDataError("network", str(exc)) from None
+
+
+async def _exchange_async(
+    http: httpx.AsyncClient, req: httpx.Request, bound: float | None
+) -> httpx.Response:
     if bound is None:
         return await http.send(req)
     deadline = asyncio.timeout(bound)

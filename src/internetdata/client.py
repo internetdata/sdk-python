@@ -75,6 +75,7 @@ from ._core import (
     retry_delay,
     split_login,
     storage_refusal,
+    transfer_errors,
 )
 from ._generated.api.database_v_2 import (
     database_checksum_v2,
@@ -726,14 +727,13 @@ class DatabaseApi:
         failure leaves neither a truncated file at `path` nor the `.part` behind, and an
         existing copy at `path` survives a refresh that fails.
 
-        A failure DURING the transfer surfaces as it happened, an `httpx` error or an
-        `OSError`, rather than as this library's error type: a reset socket and a full
-        disk are different problems, and only one of them is ours.
+        A link that cannot be fetched, or a transfer that dies part way, is a `network`
+        error. A full disk surfaces as the `OSError` it is.
         """
         res = self._open_transfer(database_id, format, build)
         try:
             written = 0
-            with part_file(path) as sink:
+            with part_file(path) as sink, transfer_errors(res.status_code):
                 for chunk in res.iter_bytes(TRANSFER_CHUNK_BYTES):
                     sink.write(chunk)
                     written += len(chunk)
@@ -755,7 +755,8 @@ class DatabaseApi:
         """
         res = self._open_transfer(database_id, format, build)
         try:
-            body = res.read()
+            with transfer_errors(res.status_code):
+                body = res.read()
             assert_whole_transfer(res, len(body))
             return body
         finally:
@@ -773,7 +774,8 @@ class DatabaseApi:
         transfer = self._owner._transfer
 
         def call() -> httpx.Response:
-            res = transfer.send(transfer.build_request("GET", url), stream=True)
+            with transfer_errors():
+                res = transfer.send(transfer.build_request("GET", url), stream=True)
             if res.status_code != httpx.codes.OK:
                 res.close()
                 raise storage_refusal(res)

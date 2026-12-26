@@ -310,7 +310,7 @@ written = client.database.download("bogon_ip_v1", "mmdb", "./bogon_ip_v1.mmdb")
 
 `download` streams to a file, so nothing larger than a chunk is ever held in memory. The bytes land in a neighboring `.part` file that is moved into place only once the whole transfer has arrived, so a failed refresh leaves the copy you already had untouched. `download_bytes` holds the whole file in memory, so reach for it only at the small end of the catalog.
 
-Either way a short transfer fails rather than handing you a truncated file, and the key is never sent to object storage.
+Either way a link that cannot be fetched, or a transfer cut short, fails with `network` rather than handing you a truncated file, and the key is never sent to object storage.
 
 Each of the three downloads the build that is live unless you name one. A `database.updated` webhook names the build it announces and carries its `sha256`, so a receiver that downloads after the next publish asks for that build to get the file the hash is of:
 

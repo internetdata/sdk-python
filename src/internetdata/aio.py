@@ -80,6 +80,7 @@ from ._core import (
     retry_delay,
     split_login,
     storage_refusal,
+    transfer_errors,
 )
 from ._generated.api.database_v_2 import (
     database_checksum_v2,
@@ -764,9 +765,8 @@ class AsyncDatabaseApi:
         failure leaves neither a truncated file at `path` nor the `.part` behind, and an
         existing copy at `path` survives a refresh that fails.
 
-        A failure DURING the transfer surfaces as it happened, an `httpx` error or an
-        `OSError`, rather than as this library's error type: a reset socket and a full
-        disk are different problems, and only one of them is ours.
+        A link that cannot be fetched, or a transfer that dies part way, is a `network`
+        error. A full disk surfaces as the `OSError` it is.
 
         Each chunk is written from a worker thread. A gigabyte of blocking writes on the
         event loop would stall every other task in the process for the length of the
@@ -776,7 +776,7 @@ class AsyncDatabaseApi:
         try:
             loop = asyncio.get_running_loop()
             written = 0
-            with part_file(path) as sink:
+            with part_file(path) as sink, transfer_errors(res.status_code):
                 async for chunk in res.aiter_bytes(TRANSFER_CHUNK_BYTES):
                     await loop.run_in_executor(None, sink.write, chunk)
                     written += len(chunk)
@@ -798,7 +798,8 @@ class AsyncDatabaseApi:
         """
         res = await self._open_transfer(database_id, format, build)
         try:
-            body = await res.aread()
+            with transfer_errors(res.status_code):
+                body = await res.aread()
             assert_whole_transfer(res, len(body))
             return body
         finally:
@@ -818,7 +819,8 @@ class AsyncDatabaseApi:
         transfer = self._owner._transfer
 
         async def call() -> httpx.Response:
-            res = await transfer.send(transfer.build_request("GET", url), stream=True)
+            with transfer_errors():
+                res = await transfer.send(transfer.build_request("GET", url), stream=True)
             if res.status_code != httpx.codes.OK:
                 await res.aclose()
                 raise storage_refusal(res)

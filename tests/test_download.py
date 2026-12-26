@@ -315,11 +315,10 @@ def test_a_failed_refresh_leaves_the_previous_copy_intact(
     path = tmp_path / "bogon_ip_v1.csv.gz"
     path.write_bytes(SMALL)
 
-    # A failure DURING the transfer surfaces as it happened rather than as the library's
-    # error type: a reset socket and a full disk are different problems, and only one of
-    # them is ours.
-    with pytest.raises(httpx.ReadError):
+    with pytest.raises(InternetDataError) as caught:
         served.client.database.download("bogon_ip_v1", "csvgz", path)
+
+    assert (caught.value.kind, caught.value.status) == ("network", 200)
 
     assert path.read_bytes() == SMALL, "the previous copy did not survive"
     assert not part_of(path).exists(), "the .part file was left behind"
@@ -417,7 +416,7 @@ def test_a_transfer_that_dies_part_way_is_not_fetched_again(
         failure = exc
 
     assert served.paths().count("/blob") == 1, "a body that died part way was fetched again"
-    assert isinstance(failure, httpx.ReadError), f"got {failure!r}"
+    assert isinstance(failure, InternetDataError) and failure.kind == "network", f"got {failure!r}"
 
 
 # A transfer runs to gigabytes and minutes, so the timeout that bounds every JSON call must
