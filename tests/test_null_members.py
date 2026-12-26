@@ -1,11 +1,9 @@
-"""An optional member sent as null reads as absent, on every call that reads an answer.
+"""A null anywhere the spec allows none is refused, on every call that reads an answer.
 
-The API leaves an optional member out; an intermediary or a server rewriting the answer may send
-it as null instead, and either reads the same. 3.4.2 read it so in a batch entry and refused it
-from `lookup`, `my_ip`, `lookup_asn` and `lookup_domain` as a `server_error` carrying status 200:
-37 members of the corpus's widest answers (a detail object, `whois`, a domain's `dns` and
-`company`, a confidence). A member the spec requires, or one a re-pin made optional and held the
-type of (`models._NEVER_NULL`), is refused on every call, a batch entry included.
+The API leaves a member out rather than sending it as null. An intermediary or a server
+rewriting the answer that sends one has lost something, and read as absent it answered with a
+detail, a city or a day silently missing. `place.latitude` and `place.longitude` are the only
+members a lookup may send as null, for a place that moves.
 """
 
 from __future__ import annotations
@@ -22,7 +20,7 @@ import pytest
 from helpers import TESTDATA, ClientFactory
 
 from internetdata import InternetDataError, Result
-from internetdata.models import AsnResult, DomainResult, _arms, _hints, _wire_required
+from internetdata.models import AsnResult, DomainResult, _arms, _hints
 
 ADDRESS = "8.8.8.8"
 
@@ -41,20 +39,15 @@ ANSWERS: dict[str, tuple[Any, dict[str, Any]]] = {
 
 
 def members(model: Any, body: Any, path: tuple[str | int, ...] = ()) -> list[tuple[Any, bool]]:
-    """Each member `body` serves, at any depth, as its path and whether the model lets it be
-    null: it reads None, it is not required and no re-pin held its type."""
+    """Each member `body` serves, at any depth, as its path and whether the spec lets it be
+    null."""
     found: list[tuple[Any, bool]] = []
     hints = _hints(model)
     for member in dataclasses.fields(model):
         if member.name == "raw" or member.name not in body:
             continue
         arms = _arms(hints[member.name])
-        nullable = (
-            type(None) in arms
-            and not _wire_required(member)
-            and not member.metadata.get("never_null")
-        )
-        found.append(((*path, member.name), nullable))
+        found.append(((*path, member.name), bool(member.metadata.get("nullable"))))
         (kind,) = (arm for arm in arms if arm is not type(None))
         value = body[member.name]
         if dataclasses.is_dataclass(kind) and isinstance(value, dict):
@@ -136,26 +129,34 @@ def as_read(answer: Any) -> Any:
 
 
 def test_the_members_checked_are_the_ones_the_corpus_serves() -> None:
-    nullable = set(ids(NULLABLE))
+    assert set(ids(NULLABLE)) == {"result:place.latitude", "result:place.longitude"}
+    refused = set(ids(REFUSED))
     for member in (
+        "result:ip",
+        "result:tor",
+        "result:is_vpn",
         "result:vpn",
+        "result:web",
         "result:bot",
         "result:whois",
+        "result:cap_reached",
         "result:ssh.first_seen",
+        "result:vpn.provider",
+        "result:location.city",
         "result:location.latitude",
+        "result:place.city",
         "asn:whois",
+        "asn:rank",
         "domain:dns",
         "domain:company",
         "domain:ip_ranges.domains",
     ):
-        assert member in nullable, member
-    assert len(nullable) > 100
-    refused = set(ids(REFUSED))
-    assert {"result:ip", "result:tor", "result:ispproxy", "result:company"} <= refused
+        assert member in refused, member
+    assert len(refused) > 100
 
 
 @pytest.mark.parametrize(("kind", "path"), NULLABLE, ids=ids(NULLABLE))
-def test_an_optional_member_sent_as_null_reads_as_absent_on_every_call(
+def test_a_member_the_spec_types_nullable_reads_its_null_as_none(
     make_client: ClientFactory, kind: str, path: tuple[str | int, ...]
 ) -> None:
     _, body = ANSWERS[kind]
@@ -172,7 +173,7 @@ def test_an_optional_member_sent_as_null_reads_as_absent_on_every_call(
 
 
 @pytest.mark.parametrize(("kind", "path"), REFUSED, ids=ids(REFUSED))
-def test_a_required_member_sent_as_null_is_refused_on_every_call(
+def test_any_other_member_sent_as_null_is_refused_on_every_call(
     make_client: ClientFactory, kind: str, path: tuple[str | int, ...]
 ) -> None:
     _, body = ANSWERS[kind]
@@ -182,3 +183,18 @@ def test_a_required_member_sent_as_null_is_refused_on_every_call(
     for call, answer in sent.items():
         assert isinstance(answer, InternetDataError), f"{call} read it as {answer!r}"
         assert (answer.kind, answer.status) == ("server_error", 200), f"{call}: {answer!r}"
+
+
+@pytest.mark.parametrize("member", ["results", "errors"])
+def test_a_batch_answer_holding_a_null_map_is_refused(
+    make_client: ClientFactory, member: str
+) -> None:
+    body: dict[str, Any] = {"results": {ADDRESS: corpus("paid-every-detail")}, "errors": {}}
+    body[member] = None
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+    client = make_client(transport=transport, cache=False, retries=0)
+
+    answer = client.lookup_batch([ADDRESS])[ADDRESS]
+
+    assert isinstance(answer, InternetDataError), answer
+    assert (answer.kind, answer.status) == ("server_error", 200)

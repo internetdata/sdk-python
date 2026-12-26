@@ -699,6 +699,32 @@ def test_every_request_names_this_library_in_its_user_agent(
 
 
 MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
+    "an optional member null": (
+        "lookup",
+        answer("8.8.8.8", is_vpn=None),
+    ),
+    "a paid member of location null": (
+        "lookup",
+        answer("8.8.8.8", location={**answer("x")["location"], "city": None}),
+    ),
+    "a detail's member null": (
+        "lookup",
+        {**PAID, "ip": "8.8.8.8", "hosting": {**PAID["hosting"], "provider": None}},
+    ),
+    "a range's domain null": (
+        "lookup_domain",
+        {
+            **DOMAIN,
+            "ip_ranges": {
+                **DOMAIN["ip_ranges"],
+                "ranges": [{**DOMAIN["ip_ranges"]["ranges"][0], "domain": None}],
+            },
+        },
+    ),
+    "a domain's ip_ranges domains null": (
+        "lookup_domain",
+        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": None}},
+    ),
     "ip null": ("lookup", answer("8.8.8.8", ip=None)),
     "ip empty": ("lookup", answer("8.8.8.8", ip="")),
     "is_bogon a string": ("lookup", answer("8.8.8.8", is_bogon="false")),
@@ -1209,7 +1235,7 @@ def test_a_company_and_an_abuse_served_empty_are_refused_for_the_members_they_mu
 
 def test_every_member_an_answer_may_leave_out_is_optional_and_a_null_is_refused() -> None:
     """Each of these reads None when absent: typed optional with a default of None, so a type built
-    by hand names none of them, and marked so that a present null is still refused."""
+    by hand names none of them, and a present null is still refused."""
     hints = typing.get_type_hints(Result)
     members = {f.name: f for f in dataclasses.fields(Result)}
     for flag in LEFT_OUT_FLAGS:
@@ -1220,11 +1246,11 @@ def test_every_member_an_answer_may_leave_out_is_optional_and_a_null_is_refused(
     assert hints["place"] == PlaceDetail | None
     for name in (*LEFT_OUT_FLAGS, *LEFT_OUT_OBJECTS, "ispproxy", "place"):
         assert members[name].default is None, name
-        assert members[name].metadata.get("never_null") is True, name
+        assert not members[name].metadata.get("nullable"), name
         assert not _wire_required(members[name]), name
     asn = {f.name: f for f in dataclasses.fields(Asn)}["type"]
     assert typing.get_type_hints(Asn)["type"] == str | None
-    assert asn.default is None and asn.metadata.get("never_null") is True
+    assert asn.default is None and not asn.metadata.get("nullable")
     assert not _wire_required(asn)
     assert Asn(asn=0, name="", domain="", prefix="").type is None
 
@@ -1278,16 +1304,6 @@ def test_a_member_sent_as_null_or_the_wrong_type_is_the_servers_failure(
 # Each of these is the spec's own: an optional member sent as null is absent, a detail
 # object is `{}` under a false flag, and JSON does not tell 48 from 48.0.
 READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
-    "an optional member null": (
-        "lookup",
-        answer("8.8.8.8", is_vpn=None),
-        lambda result: result.is_vpn is None,
-    ),
-    "a paid member of location null": (
-        "lookup",
-        answer("8.8.8.8", location={**answer("x")["location"], "city": None}),
-        lambda result: result.location.city is None,
-    ),
     "a whole latitude": (
         "lookup",
         answer("8.8.8.8", location={**answer("x")["location"], "latitude": 48}),
@@ -1303,11 +1319,6 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
         "lookup",
         answer("8.8.8.8", is_vpn=True, vpn={"provider": "x"}),
         lambda result: result.vpn.provider == "x" and result.vpn.confidence is None,
-    ),
-    "a detail's member null": (
-        "lookup",
-        {**PAID, "ip": "8.8.8.8", "hosting": {**PAID["hosting"], "provider": None}},
-        lambda result: result.hosting.provider is None,
     ),
     "a member this spec predates": (
         "lookup",
@@ -1408,22 +1419,6 @@ READABLE: dict[str, tuple[str, dict[str, Any], Callable[[Any], bool]]] = {
         "lookup",
         {**PAID, "ip": "8.8.8.8", "is_place": False, "place": {}},
         lambda result: result.is_place is False and result.place == PlaceDetail(),
-    ),
-    "a range's domain null": (
-        "lookup_domain",
-        {
-            **DOMAIN,
-            "ip_ranges": {
-                **DOMAIN["ip_ranges"],
-                "ranges": [{**DOMAIN["ip_ranges"]["ranges"][0], "domain": None}],
-            },
-        },
-        lambda result: result.ip_ranges.ranges[0].domain is None,
-    ),
-    "a domain's ip_ranges domains null": (
-        "lookup_domain",
-        {**DOMAIN, "ip_ranges": {**DOMAIN["ip_ranges"], "domains": None}},
-        lambda result: result.ip_ranges.domains is None,
     ),
     "an expiring key": (
         "my_entitlement",
@@ -1826,3 +1821,19 @@ def test_every_day_the_pinned_spec_types_as_a_date_is_checked_as_one(name: str) 
         f.name for f in dataclasses.fields(getattr(internetdata, name)) if f.metadata.get("day")
     }
     assert checked == dated, f"{name}: the days the spec types are not the days the model checks"
+
+
+@pytest.mark.parametrize("name", LOOKUP_MODELS)
+def test_every_null_the_pinned_spec_allows_is_the_one_the_model_reads(name: str) -> None:
+    """A null is refused but where the spec types the member nullable, so a re-pin that changes
+    which those are turns this red until the model says the same."""
+    schema = pinned_spec()["components"]["schemas"][LOOKUP_MODELS[name].split(".")[1]]
+    allowed = {
+        member for member, prop in schema.get("properties", {}).items() if prop.get("nullable")
+    }
+    read = {
+        f.name
+        for f in dataclasses.fields(getattr(internetdata, name))
+        if f.metadata.get("nullable")
+    }
+    assert read == allowed, f"{name}: the nulls the spec allows are not the nulls the model reads"

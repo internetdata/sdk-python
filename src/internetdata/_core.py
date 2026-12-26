@@ -479,14 +479,12 @@ def entry_error(entry: dict[str, Any]) -> InternetDataError:
 
 def batch_body(res: httpx.Response) -> dict[str, Any]:
     """A chunk's answer, once it holds `results` or `errors` and neither is anything but a
-    map. Anything else is the whole chunk unreadable, a retried `server_error` carrying the
-    status. Each entry is read on its own by `batch_answers`, so one it cannot read is that
-    address's error alone."""
+    map, a null included. Anything else is the whole chunk unreadable, a retried
+    `server_error` carrying the status. Each entry is read on its own by `batch_answers`, so
+    one it cannot read is that address's error alone."""
     body = unwrap(res)
-    members = [body.get(name) for name in ("results", "errors")]
-    if all(m is None for m in members) or any(
-        m is not None and not isinstance(m, dict) for m in members
-    ):
+    members = [body[name] for name in ("results", "errors") if name in body]
+    if not members or not all(isinstance(m, dict) for m in members):
         raise InternetDataError(
             "server_error", "the batch answer held neither results nor errors", res.status_code
         )

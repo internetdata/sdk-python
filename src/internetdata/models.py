@@ -428,10 +428,10 @@ def _date_time(value: Any, name: str) -> datetime.datetime:
 #: without it keeps working: `_record` refuses an answer where it is absent or null.
 _REQUIRED: dict[str, bool] = {"required": True}
 
-#: Marks a member an answer may leave out and the spec never lets be null: absent reads None
-#: as any optional member does, and `_record` still refuses a null, a value of another type
-#: and a present object's own missing member.
-_NEVER_NULL: dict[str, bool] = {"never_null": True}
+#: Marks a member the spec types `nullable`, the only ones `_record` reads a null of. A null
+#: anywhere else is the server's failure, an optional member's included: the API leaves one
+#: out, so read as absent it answered with the evidence silently missing.
+_NULLABLE: dict[str, bool] = {"nullable": True}
 
 #: Marks a day the spec gives `format: date` that the type hands back as the served string:
 #: `_record` refuses one that is no RFC 3339 full-date on a day its month has, as it refuses
@@ -647,8 +647,8 @@ class PlaceDetail:
     category: str | None = None
     name: str | None = None
     brand: str | None = None
-    latitude: float | None = None
-    longitude: float | None = None
+    latitude: float | None = field(default=None, metadata=_NULLABLE)
+    longitude: float | None = field(default=None, metadata=_NULLABLE)
     city: str | None = None
     country: str | None = None
     iata: str | None = None
@@ -733,7 +733,7 @@ class Asn:
     asn: int
     name: str
     domain: str
-    type: str | None = field(default=None, metadata=_NEVER_NULL)
+    type: str | None = None
     prefix: str
     #: On every answer. Typed optional so an `Asn` built by hand without it still builds;
     #: an answer without it is refused, as the spec requires it.
@@ -856,13 +856,13 @@ class Result:
     is_anycast: bool
     #: `is_carrier` to `is_bittorrent`, and `is_bot` below, are on a paid plan that includes
     #: them. An answer without one, as a free key's is, reads None here.
-    is_carrier: bool | None = field(default=None, metadata=_NEVER_NULL)
-    is_satellite: bool | None = field(default=None, metadata=_NEVER_NULL)
-    is_ssh: bool | None = field(default=None, metadata=_NEVER_NULL)
-    is_smtp: bool | None = field(default=None, metadata=_NEVER_NULL)
-    is_web: bool | None = field(default=None, metadata=_NEVER_NULL)
-    is_dns_resolver: bool | None = field(default=None, metadata=_NEVER_NULL)
-    is_bittorrent: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_carrier: bool | None = None
+    is_satellite: bool | None = None
+    is_ssh: bool | None = None
+    is_smtp: bool | None = None
+    is_web: bool | None = None
+    is_dns_resolver: bool | None = None
+    is_bittorrent: bool | None = None
 
     vpn: ClassDetail | None = None
     tor: ClassDetail
@@ -885,9 +885,9 @@ class Result:
     asn: Asn
     #: `company` and `abuse` are on a paid plan that includes them. An answer without one reads
     #: None here.
-    company: Company | None = field(default=None, metadata=_NEVER_NULL)
+    company: Company | None = None
     hostname: str
-    abuse: AbuseContact | None = field(default=None, metadata=_NEVER_NULL)
+    abuse: AbuseContact | None = None
     whois: Whois | None = None
     rwhois: Rwhois | None = None
     reverse_ip: ReverseIp | None = None
@@ -902,7 +902,7 @@ class Result:
 
     #: Whether an automated client, a crawler, a monitor, a scanner or a webhook sender, uses
     #: the address. On a paid plan that includes it.
-    is_bot: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_bot: bool | None = None
     #: Whose bot it is, on the answers of a paid plan that includes it: empty when `is_bot` is
     #: false, None where your plan does not include it.
     bot: BotDetail | None = None
@@ -914,17 +914,17 @@ class Result:
     #: Whether the address is an ISP proxy: a proxy server in a datacenter, on address space an
     #: internet service provider registers or announces. On a paid plan that includes it; None
     #: on an answer without it, as a free key's is.
-    is_ispproxy: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_ispproxy: bool | None = None
     #: The ISP proxy's row, on the answers of a paid plan that includes it: empty when
     #: `is_ispproxy` is false, None where your plan does not include it.
-    ispproxy: IspproxyDetail | None = field(default=None, metadata=_NEVER_NULL)
+    ispproxy: IspproxyDetail | None = None
 
     #: Whether the address's range serves a place, such as an airport, a hotel or a campus. On a
     #: paid plan that includes it; None on an answer without it, as a free key's is.
-    is_place: bool | None = field(default=None, metadata=_NEVER_NULL)
+    is_place: bool | None = None
     #: The place, on the answers of a paid plan that includes it: empty when `is_place` is false,
     #: None where your plan does not include it.
-    place: PlaceDetail | None = field(default=None, metadata=_NEVER_NULL)
+    place: PlaceDetail | None = None
 
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -1260,7 +1260,7 @@ class EntitlementApikey:
     and `allowed_cidrs` empty for one usable from anywhere."""
 
     id: uuid.UUID
-    expires: datetime.datetime | None
+    expires: datetime.datetime | None = field(metadata=_NULLABLE)
     allowed_cidrs: tuple[str, ...]
 
 
@@ -1283,7 +1283,7 @@ class EntitlementUsage:
 
     requests: int
     quota: int
-    hard_limit: int | None
+    hard_limit: int | None = field(metadata=_NULLABLE)
     window_start: datetime.datetime
     window_end: datetime.datetime
 
@@ -1329,9 +1329,8 @@ R = TypeVar("R")
 
 def _record(cls: type[R], body: Any, name: str) -> R:
     """`body` as `cls`, each member read by the type its field names: one with no default
-    must be present and is null only where that type allows None, and one defaulting to
-    None reads as None when absent or null, a `_NEVER_NULL` member as None when absent and
-    refused null. `raw` is the body itself."""
+    must be present, one defaulting to None reads as None when absent, and a null is refused
+    but for a `_NULLABLE` member. `raw` is the body itself."""
     body = _of_type(body, name, dict)
     hints = _hints(cls)
     values: dict[str, Any] = {}
@@ -1346,17 +1345,12 @@ def _record(cls: type[R], body: Any, name: str) -> R:
                 raise KeyError(wire)
             continue
         value = body[member.name]
-        arms = _arms(hints[member.name])
         if value is None:
-            if (
-                type(None) not in arms
-                or member.metadata.get("required")
-                or member.metadata.get("never_null")
-            ):
+            if not member.metadata.get("nullable"):
                 raise ValueError(f"{wire} is null")
             values[member.name] = None
             continue
-        (kind,) = (arm for arm in arms if arm is not type(None))
+        (kind,) = (arm for arm in _arms(hints[member.name]) if arm is not type(None))
         values[member.name] = _value(value, kind, wire)
         if member.metadata.get("day"):
             _date(values[member.name], wire)
