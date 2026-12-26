@@ -2,6 +2,22 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.7.0 - 2026-12-26
+
+### Features
+
+- Take API spec 2026.12.25: a place carries its region and how exact its point is ([`4d0d12b`](https://github.com/internetdata/sdk-python/commit/4d0d12b00cc5472b968c0e89e33509656eb5337f))
+
+### Fixes
+
+- Middleware: recognize seven more crawlers ([`446b1c0`](https://github.com/internetdata/sdk-python/commit/446b1c05dbaafbb545956410dc88faa7da008f30))
+- Middleware: recognize FeedBlitz, Inoreader, FastCron, Feedbin, Hydrozen and OpenRSS ([`de0f3ab`](https://github.com/internetdata/sdk-python/commit/de0f3abd8b9e913dc0277f364eb0e813e674d1ba))
+- lookup's refusal of text that is no IP address no longer repeats the text ([`928fabe`](https://github.com/internetdata/sdk-python/commit/928fabeba78d5fba1dec5d7818369f1e00161201))
+- A null anywhere in a lookup answer but a place's coordinates is refused ([`6eac4a8`](https://github.com/internetdata/sdk-python/commit/6eac4a825ca8b9de7256eb5fce309c6912dd4b10))
+- Middleware: a base URL that names no lookup API is logged as an error ([`f728212`](https://github.com/internetdata/sdk-python/commit/f7282125488dfe555da3022739df71399aa9962d))
+- A user and password in base_url are kept out of printed URLs and sign-in links ([`36dfd2a`](https://github.com/internetdata/sdk-python/commit/36dfd2ae6dacff620bf1aabb99367c2bf9953825))
+- A download that cannot be fetched or read fails as a network error ([`0a83a9c`](https://github.com/internetdata/sdk-python/commit/0a83a9c15e8b457b1b20117602f3c9beb62785cd))
+
 ## 3.6.0 - 2026-12-24
 
 ### Features
