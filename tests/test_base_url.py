@@ -27,6 +27,11 @@ UNSENDABLE = [
     "https://é..example",
     "https://xn--a",
     "https://h.example\n",
+    "h.example",
+    "localhost:8080",
+    "ftp://h.example",
+    "https://",
+    "/v1",
 ]
 
 

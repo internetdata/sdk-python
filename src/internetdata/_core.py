@@ -88,11 +88,13 @@ T = TypeVar("T")
 
 
 def check_base_url(base_url: str | None) -> str:
-    """`base_url`, or the default for None or an empty one, once httpx can read it.
+    """`base_url`, or the default for None or an empty one, once it is an http or https URL with
+    a host that httpx can read.
 
-    Refused where it is SET: one like `https://h:abc` raised a raw `httpx.InvalidURL` from
-    every call, and a port past 65535 failed each one (3.7.0). Never repeated, since it may
-    hold a password, and raised outside the `except`, since httpx's message can quote it."""
+    Refused where it is SET: `https://h:abc` raised a raw `httpx.InvalidURL` from every call,
+    while a port past 65535, or a URL with no scheme or no host, failed each one (3.7.0). Never
+    repeated, since it may hold a password, and raised outside the `except`, since httpx's
+    message can quote it."""
     if base_url is None or base_url == "":
         return DEFAULT_BASE_URL
     if not isinstance(base_url, str):
@@ -100,12 +102,17 @@ def check_base_url(base_url: str | None) -> str:
     try:
         url = httpx.URL(base_url)
         # Both are read here as a request reads them: an IDNA host is decoded on reading it.
-        readable = url.host is not None and (url.port is None or 0 <= url.port <= 65535)
+        sendable = (
+            url.scheme in ("http", "https")
+            and url.host != ""
+            and (url.port is None or 0 <= url.port <= 65535)
+        )
     except (httpx.InvalidURL, UnicodeError):
-        readable = False
-    if not readable:
+        sendable = False
+    if not sendable:
         raise ValueError(
-            "base_url is not a URL that a request can be sent to: check its host and its port"
+            "base_url is not an http or https URL that a request can be sent to: check its "
+            "scheme, its host and its port"
         )
     return base_url
 

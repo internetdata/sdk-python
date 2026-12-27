@@ -131,9 +131,9 @@ class InternetData:
     (https://internetdata.io/pricing). A batch needs a paid plan, and the databases a key
     carrying the `db.download` scope.
 
-    `base_url` is where the API is, and None or an empty one means the default. One that no
-    request can be sent to, a port that is no number up to 65535 among them, is a `ValueError`
-    here, which does not repeat it.
+    `base_url` is where the API is, and None or an empty one means the default. Anything but an
+    http or https URL with a host, and a port that is no number up to 65535 where it names one,
+    is a `ValueError` here, which does not repeat it.
 
     The cache is per instance, so an answer is never shared between two clients holding
     different API keys and therefore entitled to different fields. `cache_max_size` is how many

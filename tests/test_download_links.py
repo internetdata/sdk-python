@@ -135,15 +135,3 @@ def test_a_port_that_wraps_reaches_nothing(make_client: ClientFactory, origin: O
         make_client(base_url=origin.url).database.download_bytes("bogon_ip_v1", "csvgz")
 
     assert origin.stored == []
-
-
-@pytest.mark.parametrize("port", [99999, -1])
-def test_a_base_url_with_a_port_that_is_none_is_a_network_error(
-    make_client: ClientFactory, port: int
-) -> None:
-    client = make_client(base_url=f"http://127.0.0.1:{port}", retries=0)
-
-    with pytest.raises(InternetDataError) as refused:
-        client.lookup("8.8.8.8")
-
-    assert refused.value.kind == "network"

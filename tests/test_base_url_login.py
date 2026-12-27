@@ -140,9 +140,6 @@ def test_a_middleware_refuses_one_where_it_is_built() -> None:
 @pytest.mark.parametrize("flavor", ["sync", "async"])
 def test_a_base_url_with_no_login_is_taken_as_before(flavor: str) -> None:
     kind = InternetData if flavor == "sync" else AsyncInternetData
-    for base_url in ("api.example", "https://h.example/a@b"):
-        kind(base_url=base_url)
-
     seen: list[str] = []
 
     def serve(request: httpx.Request) -> httpx.Response:
