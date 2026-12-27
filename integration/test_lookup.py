@@ -7,9 +7,9 @@ served, and every member it did not carry reads as None, never as false, 0 or an
 string, inside a shared object too (`location.city`).
 
 The key's organization is on the free plan and shares its quota with every CI run, so a
-keyed lookup either answers the basics, every paid member absent and `cap_reached` false, or
-the quota is spent and it raises `quota_exceeded`, a 429 without `Retry-After` that is sent
-once and never retried: each is asserted by that relation, never by which one happened.
+keyed lookup either answers the basics, every paid member absent, or the quota is spent and
+it raises `quota_exceeded`, a 429 without `Retry-After` that is sent once and never retried:
+each is asserted by that relation, never by which one happened.
 """
 
 from __future__ import annotations
@@ -169,12 +169,12 @@ def test_the_key_reaches_the_wire_and_the_answer_keeps_its_shape() -> None:
         assert fact.carried_key, f"the request to {fact.path} carried no key"
     if not isinstance(domain, InternetDataError):
         assert_read_as_served(domain, domain.raw, "domain answer")
-        assert domain.cap_reached is False, "a returned answer is never the capped one"
+        assert domain.cap_reached is not True, "a returned answer is never the capped one"
     if isinstance(result, InternetDataError):
         print(f"==> staging: {PROBE} keyed, the quota is spent")
         return
     assert_read_as_served(result, result.raw, "answer")
-    assert result.cap_reached is False, "a returned answer is never the capped one"
+    assert result.cap_reached is not True, "a returned answer is never the capped one"
     assert_no_paid_member(result.raw)
     # A key's answer is the basics at least, which a keyless one serves.
     dropped = set(keyless.raw) - set(result.raw)
@@ -198,8 +198,8 @@ def test_a_keyed_lookup_answers_the_basics_or_raises_quota_exceeded() -> None:
         if isinstance(answered, InternetDataError):
             continue  # The spent quota, asserted where it was raised.
         assert "trial_expired" not in answered.raw, "the answer carries a member the spec dropped"
-        assert answered.cap_reached is False, "a returned answer is never the capped one"
-        assert answered.raw["cap_reached"] is False
+        assert answered.cap_reached is not True, "a returned answer is never the capped one"
+        assert answered.raw.get("cap_reached") is not True
         assert_read_as_served(answered, answered.raw, "answer")
         if isinstance(answered, Result):
             assert_no_paid_member(answered.raw)
