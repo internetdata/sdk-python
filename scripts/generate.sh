@@ -48,6 +48,17 @@ openapi-python-client generate \
 # not use anywhere. Normalizing them here keeps generation deterministic.
 find src/internetdata/_generated -name '*.py' -exec sed -i 's/\xe2\x80\x94/ - /g' {} +
 
+# The generated client holds the API key in `token`, and from its first request in `_headers`
+# too, and attrs prints every field: `print(vars(client))` showed the key, as did a traceback
+# that records local variables. Neither is printed, and a generator that writes them another
+# way stops this script.
+CLIENT=src/internetdata/_generated/client.py
+sed -i -e 's/^    token: str$/    token: str = field(repr=False)/' \
+    -e 's/^\(    _headers: dict\[str, str\] = field(.*\))$/\1, repr=False)/' "$CLIENT"
+[ "$(grep -c '^    token: str = field(repr=False)$' "$CLIENT")" = 1 ] &&
+    [ "$(grep -c '^    _headers: .*, repr=False)$' "$CLIENT")" = 2 ] ||
+    { echo "${CLIENT} still prints the API key: the generated fields moved" >&2 ; exit 1 ; }
+
 # A value the API adds to a closed vocabulary in an ANSWER comes back as served rather
 # than failing the whole call, so a release already installed keeps reading the API's
 # answers. Each response enum gains a `_missing_` returning a member that carries the
