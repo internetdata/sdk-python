@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.7.1 - 2026-12-27
+
+### Fixes
+
+- print(vars(client)) no longer shows the API key ([`1d0a676`](https://github.com/internetdata/sdk-python/commit/1d0a67655f956a341ddc2c2fa04bb7fed48f7e15))
+- A base_url no request can be sent to is refused where the client is built ([`9fe89e0`](https://github.com/internetdata/sdk-python/commit/9fe89e0ae9d95b53d4fbeacc7b4adbc9451f6694))
+- A base_url without http:// or https://, or with no host, is refused too ([`1f816a1`](https://github.com/internetdata/sdk-python/commit/1f816a100ed9f33d4615560147be7fb4acec44ad))
+- Middleware: a 404 for a zoned address is not logged ([`4299ca9`](https://github.com/internetdata/sdk-python/commit/4299ca99e658e910428e94a213408b39133d4216))
+- Middleware: read four more crawlers' names ([`4212818`](https://github.com/internetdata/sdk-python/commit/42128182d058844fd3deb8e3009fd2e3c2a65909))
+
 ## 3.7.0 - 2026-12-26
 
 ### Features
