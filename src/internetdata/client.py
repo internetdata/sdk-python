@@ -47,6 +47,7 @@ from ._core import (
     check_address,
     check_addresses,
     check_asn,
+    check_base_url,
     check_build,
     check_client_concurrency,
     check_concurrency,
@@ -130,6 +131,10 @@ class InternetData:
     (https://internetdata.io/pricing). A batch needs a paid plan, and the databases a key
     carrying the `db.download` scope.
 
+    `base_url` is where the API is, and None or an empty one means the default. One that no
+    request can be sent to, a port that is no number up to 65535 among them, is a `ValueError`
+    here, which does not repeat it.
+
     The cache is per instance, so an answer is never shared between two clients holding
     different API keys and therefore entitled to different fields. `cache_max_size` is how many
     answers it holds, a whole number from 1, and `cache_ttl` how long it keeps one, in seconds:
@@ -182,6 +187,7 @@ class InternetData:
         self._cache = Cache(cache_max_size, cache_ttl) if cache else None
         # A user and password in the base URL go on each request as a header, and are kept in
         # no URL.
+        base_url = check_base_url(base_url)
         clean, auth = split_login(base_url)
         self._client = build_client(api_key, clean, timeout, transport, auth)
         self._base_url = clean

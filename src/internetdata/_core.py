@@ -87,6 +87,29 @@ POLL_DEADLINE_CAP = 2**62
 T = TypeVar("T")
 
 
+def check_base_url(base_url: str | None) -> str:
+    """`base_url`, or the default for None or an empty one, once httpx can read it.
+
+    Refused where it is SET: one like `https://h:abc` raised a raw `httpx.InvalidURL` from
+    every call, and a port past 65535 failed each one (3.7.0). Never repeated, since it may
+    hold a password, and raised outside the `except`, since httpx's message can quote it."""
+    if base_url is None or base_url == "":
+        return DEFAULT_BASE_URL
+    if not isinstance(base_url, str):
+        raise TypeError(f"base_url must be a string or None, not {type(base_url).__name__}")
+    try:
+        url = httpx.URL(base_url)
+        # Both are read here as a request reads them: an IDNA host is decoded on reading it.
+        readable = url.host is not None and (url.port is None or 0 <= url.port <= 65535)
+    except (httpx.InvalidURL, UnicodeError):
+        readable = False
+    if not readable:
+        raise ValueError(
+            "base_url is not a URL that a request can be sent to: check its host and its port"
+        )
+    return base_url
+
+
 def split_login(base_url: str) -> tuple[str, httpx.BasicAuth | None]:
     """`base_url` without the user and password inside it, and the header they make.
 
