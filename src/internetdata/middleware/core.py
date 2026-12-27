@@ -84,7 +84,8 @@ CAPPED_LOG_INTERVAL = 60.0
 
 # Failures of the key, told at error level, and failures that pass by themselves, told as
 # warnings. Any other kind is told nowhere, since a visitor can cause a ``bad_request``, but for
-# one carrying a 404: the API answers no address with one, so the base URL names no lookup API.
+# one carrying a 404 to an address with no zone: the API answers no such address with one, so the
+# base URL names no lookup API.
 _KEY_REFUSED = ("unauthorized", "forbidden")
 _TRANSIENT = ("network", "server_error", "rate_limited")
 
@@ -343,7 +344,9 @@ class _Base(Generic[Req]):
                 self._log_refused_key(error.kind)
             elif error.kind in _TRANSIENT:
                 self._warn_unchecked(error.kind)
-            elif error.kind == "bad_request" and error.status == 404:
+            # A zoned address is sent with its zone, free text a visitor may write, and a
+            # gateway that decodes "%2F" may answer that path 404 itself.
+            elif error.kind == "bad_request" and error.status == 404 and "%" not in ip:
                 self._log_wrong_base_url()
         return Lookup(blocked=self._options.fail_closed, ip=ip, error=error)
 

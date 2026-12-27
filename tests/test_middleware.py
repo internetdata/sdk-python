@@ -803,6 +803,34 @@ def test_a_404_says_to_check_the_base_url_and_never_holds_it(
     )
 
 
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+def test_a_404_to_a_zoned_address_logs_nothing(
+    caplog: pytest.LogCaptureFixture, flavor: str
+) -> None:
+    def serve(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": "no route here"})
+
+    kind: Any = InternetData if flavor == "sync" else AsyncInternetData
+    address = ["2606:4700:4700::1111%x/y"]
+    options: Options[Req] = Options(ip_selector=lambda _: address[0])
+    options.client = kind(transport=httpx.MockTransport(serve), retries=0)
+    core: Any = (Core if flavor == "sync" else AsyncCore)(options, SELECTORS.default)
+
+    def evaluate() -> Any:
+        found = core.evaluate(Req())
+        return found if flavor == "sync" else asyncio.run(found)
+
+    with caplog.at_level(logging.DEBUG, logger="internetdata"):
+        zoned = evaluate()
+        assert caplog.records == []
+        address[0] = "2606:4700:4700::1111"
+        evaluate()
+
+    assert zoned.blocked is False and zoned.error.status == 404
+    [record] = caplog.records
+    assert record.levelno == logging.ERROR and "404" in record.getMessage()
+
+
 @pytest.mark.parametrize("status", [400, 402, 405, 414, 422])
 def test_no_other_bad_request_is_logged(caplog: pytest.LogCaptureFixture, status: int) -> None:
     warnings: list[str] = []
