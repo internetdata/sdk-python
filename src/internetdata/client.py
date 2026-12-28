@@ -133,7 +133,8 @@ class InternetData:
 
     `base_url` is where the API is, and None or an empty one means the default. Anything but an
     http or https URL with a host, and a port that is no number up to 65535 where it names one,
-    is a `ValueError` here, which does not repeat it.
+    is a `ValueError` here, which does not repeat it. A user and password in it go as Basic auth
+    only where there is no `api_key`, which otherwise takes the `Authorization` header.
 
     The cache is per instance, so an answer is never shared between two clients holding
     different API keys and therefore entitled to different fields. `cache_max_size` is how many
@@ -185,8 +186,7 @@ class InternetData:
         # Built before any connection, so a size or TTL no cache can keep is refused with
         # nothing opened.
         self._cache = Cache(cache_max_size, cache_ttl) if cache else None
-        # A user and password in the base URL are kept in no URL: they go as a header, on API
-        # requests alone and only where there is no key.
+        # A user and password in the base URL are kept in no URL: they go as a header.
         base_url = check_base_url(base_url)
         clean, auth = split_login(base_url)
         self._client = build_client(api_key, clean, timeout, transport, auth)

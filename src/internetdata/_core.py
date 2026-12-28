@@ -120,16 +120,18 @@ def check_base_url(base_url: str | None) -> str:
     return base_url
 
 
-# Set on every `oauth` request, which carries no credential, the base URL's login included.
-_UNSIGNED = "internetdata.unsigned"
-
-
 class _Login(httpx.BasicAuth):
-    """A base URL's user and password, as httpx sends them, on every request but `oauth`'s:
-    those carry no credential, and go to another host than a base URL on the API's."""
+    """A base URL's user and password, as httpx sends them, but never over the API key's header
+    and to no other origin than the base URL's: not to the apex, where `oauth` asks for a base
+    URL on the API host."""
+
+    def __init__(self, url: httpx.URL) -> None:
+        super().__init__(url.username, url.password)
+        self._origin = (url.scheme, url.host, url.port)
 
     def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
-        if request.extensions.get(_UNSIGNED):
+        at = (request.url.scheme, request.url.host, request.url.port)
+        if at != self._origin or "authorization" in request.headers:
             yield request
         else:
             yield from super().auth_flow(request)
@@ -162,7 +164,7 @@ def split_login(base_url: str) -> tuple[str, httpx.BasicAuth | None]:
         )
     if not url.userinfo:
         return base_url, None
-    auth = _Login(url.username, url.password) if url.username or url.password else None
+    auth = _Login(url) if url.username or url.password else None
     return str(url.copy_with(userinfo=b"")), auth
 
 
@@ -173,8 +175,7 @@ def build_client(
     transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None,
     auth: httpx.BasicAuth | None = None,
 ) -> AuthenticatedClient:
-    """The generated client, wired for one of ours. `auth`, the base URL's login, is sent only
-    where there is no key: httpx would otherwise put it over the key's header.
+    """The generated client, wired for one of ours. `auth` is the base URL's login.
 
     The transport is injected through `httpx_args` rather than with
     `set_httpx_client()`, which silently bypasses auth: the generated client only adds
@@ -189,7 +190,7 @@ def build_client(
     httpx_args: dict[str, Any] = {}
     if transport is not None:
         httpx_args["transport"] = transport
-    if auth is not None and api_key is None:
+    if auth is not None:
         httpx_args["auth"] = auth
     headers = {"User-Agent": user_agent()}
     if api_key is None:
@@ -1343,7 +1344,6 @@ def _oauth_build(
 ) -> httpx.Request:
     req = http.build_request(method, path, data=form, json=body, timeout=httpx.Timeout(bound))
     req.headers.pop("authorization", None)
-    req.extensions[_UNSIGNED] = True
     return req
 
 

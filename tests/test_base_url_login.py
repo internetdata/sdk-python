@@ -1,6 +1,6 @@
 """A user and a password inside a base URL go on each API request as a Basic header where
-there is no key, and where there is one the key goes instead. They never reach the sign-in
-calls, nothing the library prints, nor a link for a visitor's browser. A base URL no request
+there is no key, and where there is one the key goes instead. They never reach the apex the
+sign-in calls go to, nothing the library prints, nor a link for a visitor's browser. A base URL no request
 could be sent to is refused where the client is built, without being repeated."""
 
 from __future__ import annotations
@@ -142,7 +142,7 @@ def test_every_api_request_carries_the_key_and_the_login_only_without_one(
         ("gateway.example", "gateway.example"),
     ],
 )
-def test_the_sign_in_calls_go_to_the_apex_and_never_carry_the_login(
+def test_the_sign_in_calls_go_to_the_apex_which_never_gets_the_login(
     make_client: ClientFactory, host: str, apex: str, key: str | None
 ) -> None:
     api = Api()
@@ -153,7 +153,8 @@ def test_the_sign_in_calls_go_to_the_apex_and_never_carry_the_login(
     client.oauth.revoke("cid", "token")
     link = client.oauth.authorization_url("cid", "https://app.example/cb", "challenge")
 
-    assert api.asked == [(apex, "/oauth/revoke", [])]
+    # A gateway signs in through itself, so its login still goes there.
+    assert api.asked == [(apex, "/oauth/revoke", [BASIC] if host == apex else [])]
     assert link.startswith(f"https://{apex}/oauth/authorize?"), link
     assert PASSWORD not in link and "bob" not in link
 

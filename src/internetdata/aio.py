@@ -173,8 +173,7 @@ class AsyncInternetData:
         # Built before any connection, so a size or TTL no cache can keep is refused with
         # nothing opened.
         self._cache = Cache(cache_max_size, cache_ttl) if cache else None
-        # A user and password in the base URL are kept in no URL: they go as a header, on API
-        # requests alone and only where there is no key.
+        # A user and password in the base URL are kept in no URL: they go as a header.
         base_url = check_base_url(base_url)
         clean, auth = split_login(base_url)
 
