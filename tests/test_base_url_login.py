@@ -1,5 +1,6 @@
-"""A user and a password inside a base URL go on each request as the same Basic header as
-ever, and reach nothing the library prints nor a link for a visitor's browser. One no request
+"""A user and a password inside a base URL go on each API request as a Basic header where
+there is no key, and where there is one the key goes instead. They reach nothing the library
+prints nor a link for a visitor's browser. A base URL no request
 could be sent to is refused where the client is built, without being repeated."""
 
 from __future__ import annotations
@@ -14,13 +15,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 import pytest
-from helpers import ClientFactory
+from helpers import TESTDATA, ClientFactory
 
 from internetdata import AsyncInternetData, InternetData, InternetDataError
 from internetdata.middleware import Core, Options, RequestView, bind_selectors
 
 PASSWORD = "hunter2"
 BASIC = "Basic Ym9iOmh1bnRlcjI="
+FREE = next(c for c in TESTDATA["lookup"] if c["name"] == "free-answer")["body"]
 
 
 @pytest.fixture
@@ -83,12 +85,50 @@ def test_a_login_goes_as_a_header_and_is_printed_nowhere(
                 call()
             assert PASSWORD not in "".join(traceback.format_exception(refused.value))
 
-    # The header httpx made from the URL, over the key's, as before.
-    assert asked == [("/8.8.8.8", BASIC), ("/api/v2/database/list", BASIC)]
+    sent = BASIC if key is None else f"Bearer {key}"
+    assert asked == [("/8.8.8.8", sent), ("/api/v2/database/list", sent)]
     assert PASSWORD not in caplog.text
     assert PASSWORD not in dumped(client.client)
     link = client.oauth.authorization_url("cid", "https://app.example/cb", "challenge")
     assert link.startswith(f"http://{host}/oauth/authorize?"), link
+
+
+class Api:
+    """Every API call's answer, and each request's host, path and `Authorization` headers."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, str, list[str]]] = []
+        self.transport = httpx.MockTransport(self)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        self.asked.append((url.host, url.path, request.headers.get_list("Authorization")))
+        if url.path == "/api/v2/database/download":
+            return httpx.Response(302, headers={"location": "https://store.example/x?sig=1"})
+        if url.path == "/api/v2/database/list":
+            return httpx.Response(200, json={"databases": []})
+        if request.method == "POST" and url.path == "/batch":
+            return httpx.Response(200, json={"results": {"9.9.9.9": {**FREE, "ip": "9.9.9.9"}}})
+        return httpx.Response(200, json={**FREE, "ip": "8.8.8.8"})
+
+
+@pytest.mark.parametrize("key", ["k_1", None], ids=["keyed", "keyless"])
+def test_every_api_request_carries_the_key_and_the_login_only_without_one(
+    make_client: ClientFactory, key: str | None
+) -> None:
+    api = Api()
+    client = make_client(
+        base_url=f"https://bob:{PASSWORD}@gateway.example", api_key=key, transport=api.transport
+    )
+
+    client.lookup("8.8.8.8")
+    client.lookup_batch(["9.9.9.9"])
+    client.database.list()
+    link = client.database.download_url("vpn_ip_v1", "mmdb")
+
+    sent = [BASIC if key is None else f"Bearer {key}"]
+    assert [headers for _, _, headers in api.asked] == [sent] * 4
+    assert link == "https://store.example/x?sig=1"
 
 
 def test_a_login_on_the_api_host_leaves_the_oauth_calls_where_they_were(

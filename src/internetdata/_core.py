@@ -124,8 +124,7 @@ def split_login(base_url: str) -> tuple[str, httpx.BasicAuth | None]:
     """`base_url` without the user and password inside it, and the header they make.
 
     Kept in the URL, they were printed by httpx's own request log and by whatever dumped the
-    client, and `authorization_url` put them in a link for a visitor's browser. httpx made
-    this same header from them, over the API key's, so what a request carries is unchanged.
+    client, and `authorization_url` put them in a link for a visitor's browser.
 
     A base URL holding one that no request could be sent to is refused, and not repeated."""
     if "@" not in base_url:
@@ -159,7 +158,8 @@ def build_client(
     transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None,
     auth: httpx.BasicAuth | None = None,
 ) -> AuthenticatedClient:
-    """The generated client, wired for one of ours.
+    """The generated client, wired for one of ours. `auth`, the base URL's login, is sent only
+    where there is no key: httpx would otherwise put it over the key's header.
 
     The transport is injected through `httpx_args` rather than with
     `set_httpx_client()`, which silently bypasses auth: the generated client only adds
@@ -174,7 +174,7 @@ def build_client(
     httpx_args: dict[str, Any] = {}
     if transport is not None:
         httpx_args["transport"] = transport
-    if auth is not None:
+    if auth is not None and api_key is None:
         httpx_args["auth"] = auth
     headers = {"User-Agent": user_agent()}
     if api_key is None:
