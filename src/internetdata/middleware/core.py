@@ -270,6 +270,22 @@ class _Base(Generic[Req]):
     def _warn(self, message: str, key: str | None = None) -> None:
         _warn_once(self._warned, self._options.on_warn, message, key)
 
+    def _skips(self, request: Req) -> bool:
+        if self._options.skip is None:
+            return False
+        answer: object = self._options.skip(request)
+        # A plain function around an async one gets past the check where the middleware is
+        # built, and its coroutine is true, which would skip every request.
+        if inspect.isawaitable(answer):
+            if inspect.iscoroutine(answer):
+                answer.close()
+            self._warn(
+                "skip answered an awaitable, which is never awaited, so no request is "
+                "skipped; pass a function that is not async"
+            )
+            return False
+        return bool(answer)
+
     def _resolve(self, request: Req) -> str | Lookup:
         found = self._selector(request)
         # Anything but text is no address, as an empty answer is none.
@@ -466,7 +482,7 @@ class Core(_Base[Req]):
 
     def evaluate(self, request: Req) -> Lookup | None:
         """Classify one request. Answers None when skip claimed it."""
-        if self._options.skip is not None and self._options.skip(request):
+        if self._skips(request):
             return None
         resolved = self._resolve(request)
         if isinstance(resolved, Lookup):
@@ -508,7 +524,7 @@ class AsyncCore(_Base[Req]):
 
     async def evaluate(self, request: Req) -> Lookup | None:
         """Classify one request. Answers None when skip claimed it."""
-        if self._options.skip is not None and self._options.skip(request):
+        if self._skips(request):
             return None
         resolved = self._resolve(request)
         if isinstance(resolved, Lookup):

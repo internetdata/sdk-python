@@ -100,6 +100,22 @@ def test_an_async_option_the_core_would_never_await_is_refused(
         cls(Options(api_key="k_1", **{name: value}), default_selector)
 
 
+@pytest.mark.parametrize("cls", [Core, AsyncCore])
+def test_a_skip_that_answers_a_coroutine_skips_nobody(
+    cls: type[Core[Req] | AsyncCore[Req]],
+) -> None:
+    warnings: list[str] = []
+    wrapped: Any = lambda request: a_coroutine(request)
+    core = cls(Options(api_key="k_1", skip=wrapped, on_warn=warnings.append), lambda _: None)
+
+    found: Any = core.evaluate(Req())
+    if isinstance(core, AsyncCore):
+        found = asyncio.run(found)
+
+    assert found is not None
+    assert "skip answered an awaitable" in warnings[0]
+
+
 def explode(_message: str) -> None:
     raise RuntimeError("the warning sink is down")
 
