@@ -890,13 +890,18 @@ async def exchange_async(
 
 
 # A host no resolver can encode, the API's own or one a redirect names, was a raw
-# `UnicodeError` out of the call.
+# `UnicodeError` out of the call. So was a `Location` such as `http:host`, which httpx reads
+# even where it follows no redirect, a raw `httpx.InvalidURL`: the request is built by now.
 @contextlib.contextmanager
 def _host_errors() -> Iterator[None]:
     try:
         yield
     except UnicodeError as exc:
         raise InternetDataError("network", str(exc)) from None
+    except httpx.InvalidURL:
+        raise InternetDataError(
+            "server_error", "the API answered with a redirect to no URL"
+        ) from None
 
 
 async def _exchange_async(
@@ -1114,14 +1119,23 @@ def parse_entry(body: Any, parse: Callable[[dict[str, Any]], T], status: int) ->
 
 
 def redirect_location(res: httpx.Response) -> str:
-    """Where a `302` points, or whatever the API said instead."""
+    """Where a `302` points, once that is a whole http or https URL, or whatever the API said
+    instead. The message never repeats the link, which is signed."""
     location: str | None = res.headers.get("location")
-    if res.status_code == 302 and location:
+    if res.status_code == 302 and location and _names_a_host(location):
         return location
     unwrap(res)
     raise InternetDataError(
         "server_error", "expected a redirect to object storage", res.status_code
     )
+
+
+def _names_a_host(link: str) -> bool:
+    try:
+        parts = urlsplit(link)
+        return parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
 
 
 def databases_of(body: dict[str, Any]) -> list[Database]:
