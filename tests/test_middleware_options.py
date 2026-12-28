@@ -94,7 +94,7 @@ class AsyncCall:
 )
 @pytest.mark.parametrize("name", ["skip", "ip_selector"])
 def test_an_async_option_the_core_would_never_await_is_refused(
-    cls: type[Core[Req]] | type[AsyncCore[Req]], name: str, value: Any
+    cls: type[Core[Req] | AsyncCore[Req]], name: str, value: Any
 ) -> None:
     with pytest.raises(TypeError, match=f"{name} must not be async"):
         cls(Options(api_key="k_1", **{name: value}), default_selector)
