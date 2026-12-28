@@ -185,14 +185,13 @@ class InternetData:
         # Built before any connection, so a size or TTL no cache can keep is refused with
         # nothing opened.
         self._cache = Cache(cache_max_size, cache_ttl) if cache else None
-        # A user and password in the base URL go on each request as a header, and are kept in
-        # no URL.
+        # A user and password in the base URL are kept in no URL: they go as a header, on API
+        # requests alone and only where there is no key.
         base_url = check_base_url(base_url)
         clean, auth = split_login(base_url)
         self._client = build_client(api_key, clean, timeout, transport, auth)
         self._base_url = clean
-        # The apex is derived from a base URL with no login, as it was when a login stayed in it.
-        self._oauth_base = oauth_base(clean) if clean == base_url else clean.rstrip("/")
+        self._oauth_base = oauth_base(clean)
         self._transfer = build_transfer_client(timeout, transport)
         # Only a client that caches shares a request: without a cache every lookup is
         # served, as `cache=False` promises.

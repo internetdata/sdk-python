@@ -1,6 +1,6 @@
 """A user and a password inside a base URL go on each API request as a Basic header where
-there is no key, and where there is one the key goes instead. They reach nothing the library
-prints nor a link for a visitor's browser. A base URL no request
+there is no key, and where there is one the key goes instead. They never reach the sign-in
+calls, nothing the library prints, nor a link for a visitor's browser. A base URL no request
 could be sent to is refused where the client is built, without being repeated."""
 
 from __future__ import annotations
@@ -109,6 +109,8 @@ class Api:
             return httpx.Response(200, json={"databases": []})
         if request.method == "POST" and url.path == "/batch":
             return httpx.Response(200, json={"results": {"9.9.9.9": {**FREE, "ip": "9.9.9.9"}}})
+        if url.path == "/oauth/revoke":
+            return httpx.Response(200, json={})
         return httpx.Response(200, json={**FREE, "ip": "8.8.8.8"})
 
 
@@ -131,14 +133,37 @@ def test_every_api_request_carries_the_key_and_the_login_only_without_one(
     assert link == "https://store.example/x?sig=1"
 
 
-def test_a_login_on_the_api_host_leaves_the_oauth_calls_where_they_were(
-    make_client: ClientFactory,
+@pytest.mark.parametrize("key", ["k_1", None], ids=["keyed", "keyless"])
+@pytest.mark.parametrize(
+    ("host", "apex"),
+    [
+        ("api.internetdata.io", "internetdata.io"),
+        ("api-staging.internetdata.io", "staging.internetdata.io"),
+        ("gateway.example", "gateway.example"),
+    ],
+)
+def test_the_sign_in_calls_go_to_the_apex_and_never_carry_the_login(
+    make_client: ClientFactory, host: str, apex: str, key: str | None
 ) -> None:
-    client = make_client(base_url=f"https://bob:{PASSWORD}@api.internetdata.io/")
+    api = Api()
+    client = make_client(
+        base_url=f"https://bob:{PASSWORD}@{host}/", api_key=key, transport=api.transport
+    )
+
+    client.oauth.revoke("cid", "token")
+    link = client.oauth.authorization_url("cid", "https://app.example/cb", "challenge")
+
+    assert api.asked == [(apex, "/oauth/revoke", [])]
+    assert link.startswith(f"https://{apex}/oauth/authorize?"), link
+    assert PASSWORD not in link and "bob" not in link
+
+
+def test_an_empty_login_still_signs_in_at_the_apex(make_client: ClientFactory) -> None:
+    client = make_client(base_url="https://@api.internetdata.io")
 
     link = client.oauth.authorization_url("cid", "https://app.example/cb", "challenge")
 
-    assert link.startswith("https://api.internetdata.io/oauth/authorize?"), link
+    assert link.startswith("https://internetdata.io/oauth/authorize?"), link
 
 
 UNSENDABLE = [

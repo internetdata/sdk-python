@@ -17,7 +17,7 @@ import secrets
 import sys
 import threading
 import time
-from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import IO, Any, TypeVar, cast
@@ -120,6 +120,21 @@ def check_base_url(base_url: str | None) -> str:
     return base_url
 
 
+# Set on every `oauth` request, which carries no credential, the base URL's login included.
+_UNSIGNED = "internetdata.unsigned"
+
+
+class _Login(httpx.BasicAuth):
+    """A base URL's user and password, as httpx sends them, on every request but `oauth`'s:
+    those carry no credential, and go to another host than a base URL on the API's."""
+
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
+        if request.extensions.get(_UNSIGNED):
+            yield request
+        else:
+            yield from super().auth_flow(request)
+
+
 def split_login(base_url: str) -> tuple[str, httpx.BasicAuth | None]:
     """`base_url` without the user and password inside it, and the header they make.
 
@@ -147,7 +162,7 @@ def split_login(base_url: str) -> tuple[str, httpx.BasicAuth | None]:
         )
     if not url.userinfo:
         return base_url, None
-    auth = httpx.BasicAuth(url.username, url.password) if url.username or url.password else None
+    auth = _Login(url.username, url.password) if url.username or url.password else None
     return str(url.copy_with(userinfo=b"")), auth
 
 
@@ -222,7 +237,8 @@ def oauth_base(base_url: str) -> str:
     `https://internetdata.io`; any other base URL is used as given."""
     base_url = base_url.rstrip("/")
     parts = urlsplit(base_url)
-    match = _API_HOST.fullmatch(parts.netloc)
+    # An empty login leaves its `@` behind.
+    match = _API_HOST.fullmatch(parts.netloc.removeprefix("@"))
     if match is None:
         return base_url
     env, rest = match.groups()
@@ -1313,6 +1329,7 @@ def _oauth_build(
 ) -> httpx.Request:
     req = http.build_request(method, path, data=form, json=body, timeout=httpx.Timeout(bound))
     req.headers.pop("authorization", None)
+    req.extensions[_UNSIGNED] = True
     return req
 
 
