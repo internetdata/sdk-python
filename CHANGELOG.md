@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.8.0 - 2026-12-28
+
+### Features
+
+- Take API spec 2026.12.27.2: a proxy detail says how the address matched ([`be1e918`](https://github.com/internetdata/sdk-python/commit/be1e9185fac398ef1f59613c9e9c1a40f30332c3))
+
+### Fixes
+
+- Middleware: an async skip or ip_selector is refused where it is set ([`7b22a3b`](https://github.com/internetdata/sdk-python/commit/7b22a3be58fbd45f53897a0b0e99610f1db5cac1))
+- Middleware: a skip that answers a coroutine skips nobody ([`6505095`](https://github.com/internetdata/sdk-python/commit/650509520214802fddaa4089f6c7d0033ed645d1))
+- Middleware: recognize five more crawlers ([`b9508ff`](https://github.com/internetdata/sdk-python/commit/b9508ffc7063a2bea30c4e1793fd7c3005330ad1))
+- Text no request can hold fails as the library's own error ([`7022202`](https://github.com/internetdata/sdk-python/commit/7022202ab05566507b241cf32558c9c27b64d915))
+- Keep over-long batch lines from failing the addresses sent with them ([`a0a70d5`](https://github.com/internetdata/sdk-python/commit/a0a70d500138fedec9a1bf007d1058ad0655b318))
+- With an API key, a login in base_url no longer takes its place ([`b2c5692`](https://github.com/internetdata/sdk-python/commit/b2c5692febfe2e3a75be56eec376f03934d8dd74))
+- Sign in at the apex when base_url holds a login, and keep the login off it ([`9fc9a3d`](https://github.com/internetdata/sdk-python/commit/9fc9a3d2f1ed600f0feb68214fc5f312333a9f61))
+- download_url hands back only a whole http or https link ([`0f2a199`](https://github.com/internetdata/sdk-python/commit/0f2a199221b4381dd4c67e97a48ac2504c12941c))
+
 ## 3.7.1 - 2026-12-27
 
 ### Fixes
