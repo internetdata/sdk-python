@@ -52,9 +52,12 @@ DEFAULT_CACHE_TTL = 3600.0
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_DOWNLOADS_LIMIT = 50
 
-# The most addresses POST /batch takes in one call; a larger batch is sent in chunks of
-# this size.
+# The most addresses POST /batch takes in one call, and the longest body it reads, refusing a
+# longer one whole with a 413. A larger batch is sent in chunks within both.
 BATCH_MAX = 1000
+BATCH_MAX_BYTES = 512 * 1024
+# A batch's body before any entry is in it, spaced as httpx 0.27 writes it.
+_BATCH_ENVELOPE = len('{"ips": [], "user_agents": {}}')
 
 OAUTH_METADATA_PATH = "/.well-known/oauth-authorization-server"
 OAUTH_DEVICE_AUTHORIZATION_PATH = "/oauth/device_authorization"
@@ -570,8 +573,35 @@ def batch_request(chunk: list[str], agents: dict[str, str]) -> BatchLookupReques
     return BatchLookupRequest(ips=list(chunk), user_agents=user_agents)
 
 
-def chunked(ips: list[str], size: int) -> list[list[str]]:
-    return [ips[i : i + size] for i in range(0, len(ips), size)]
+def batch_chunks(ips: list[str], agents: dict[str, str]) -> list[list[str]]:
+    """The requests a batch is sent in, each of at most `BATCH_MAX` addresses and
+    `BATCH_MAX_BYTES` of body, so over-long lines never fail the addresses beside them. An
+    entry too long to fit alone is sent alone, and the API's 413 is its error. Measured
+    entry by entry: serialized together, a thousand enormous lines are a body of any size."""
+    chunks: list[list[str]] = []
+    chunk: list[str] = []
+    size = _BATCH_ENVELOPE
+    for ip in ips:
+        # Its text and a comma in `ips`, and the text again beside its agent in `user_agents`.
+        entry = _json_bytes(ip) + 2
+        agent = agents.get(ip)
+        if agent is not None:
+            entry += _json_bytes(ip) + _json_bytes(agent) + 4
+        if chunk and (len(chunk) == BATCH_MAX or size + entry > BATCH_MAX_BYTES):
+            chunks.append(chunk)
+            chunk, size = [], _BATCH_ENVELOPE
+        chunk.append(ip)
+        size += entry
+    if chunk:
+        chunks.append(chunk)
+    return chunks
+
+
+# At least the bytes `text` takes in a JSON body: every other character than ASCII is counted
+# escaped, as httpx 0.27 writes it and 0.28 does not. A string longer than any body is not
+# serialized at all.
+def _json_bytes(text: str) -> int:
+    return len(text) if len(text) > BATCH_MAX_BYTES else len(json.dumps(text))
 
 
 def entry_error(entry: dict[str, Any]) -> InternetDataError:

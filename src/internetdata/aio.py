@@ -18,7 +18,6 @@ from typing import Any, NamedTuple, Self, TypeVar
 import httpx
 
 from ._core import (
-    BATCH_MAX,
     DEFAULT_BASE_URL,
     DEFAULT_CACHE_MAX_SIZE,
     DEFAULT_CACHE_TTL,
@@ -45,6 +44,7 @@ from ._core import (
     authorization_url,
     batch_answers,
     batch_body,
+    batch_chunks,
     batch_request,
     build_async_transfer_client,
     build_client,
@@ -62,7 +62,6 @@ from ._core import (
     check_user_agent,
     check_user_agents,
     checksums_of,
-    chunked,
     create_pkce,
     databases_of,
     downloads_of,
@@ -432,8 +431,8 @@ class AsyncInternetData:
         a string nor an address, is a `bad_request` for the whole call, with nothing sent.
 
         Bogons are answered locally and cached answers are reused; everything else goes
-        to the batch endpoint in chunks of up to 1000 addresses, with at most
-        `concurrency` chunks in flight. Keyed by address rather than positional, so
+        to the batch endpoint in chunks of up to 1000 addresses and 512 KB of body, with at
+        most `concurrency` chunks in flight. Keyed by address rather than positional, so
         duplicates in the input collapse to a single entry and the caller never has to
         line two lists up. An address that fails carries its error as its value, so one
         bad entry cannot lose the rest of the answers: the API reports a per-entry
@@ -507,7 +506,7 @@ class AsyncInternetData:
                         )
 
                 for chunk_answers in await asyncio.gather(
-                    *(one(chunk) for chunk in chunked(send, BATCH_MAX))
+                    *(one(chunk) for chunk in batch_chunks(send, agents))
                 ):
                     answers.update(chunk_answers)
         finally:

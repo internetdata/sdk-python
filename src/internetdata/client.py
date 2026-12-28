@@ -13,7 +13,6 @@ from typing import Any, Self, TypeVar
 import httpx
 
 from ._core import (
-    BATCH_MAX,
     DEFAULT_BASE_URL,
     DEFAULT_CACHE_MAX_SIZE,
     DEFAULT_CACHE_TTL,
@@ -40,6 +39,7 @@ from ._core import (
     authorization_url,
     batch_answers,
     batch_body,
+    batch_chunks,
     batch_request,
     build_client,
     build_transfer_client,
@@ -57,7 +57,6 @@ from ._core import (
     check_user_agent,
     check_user_agents,
     checksums_of,
-    chunked,
     create_pkce,
     databases_of,
     downloads_of,
@@ -427,11 +426,12 @@ class InternetData:
 
         Bogons are answered locally and cached answers are reused, and an address with a
         request already in flight, a lookup's or another batch's, awaits that request;
-        everything else goes to the batch endpoint in chunks of up to 1000 addresses, with
-        at most `concurrency` chunks in flight, and a lookup arriving meanwhile awaits this
-        batch's answer for its address. Keyed by address rather than positional, so
-        duplicates in the input collapse to a single entry and the caller never has to
-        line two lists up. An address that fails carries its error as its value, so one
+        everything else goes to the batch endpoint in chunks of up to 1000 addresses and
+        512 KB of body, so an over-long line never fails the others, with at most
+        `concurrency` chunks in flight, and a lookup arriving meanwhile awaits this batch's
+        answer for its address. Keyed by address rather than positional, so duplicates in
+        the input collapse to a single entry and the caller never has to line two lists up.
+        An address that fails carries its error as its value, so one
         bad entry cannot lose the rest of the answers: the API reports a per-entry
         failure with the status the single lookup would have answered, and a chunk that
         fails as a whole marks every address in it, a chunk refused with a spent quota (a
@@ -501,7 +501,7 @@ class InternetData:
                 with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
                     futures = [
                         pool.submit(self._lookup_chunk, chunk, agents, retries, timeout, led)
-                        for chunk in chunked(send, BATCH_MAX)
+                        for chunk in batch_chunks(send, agents)
                     ]
                 for future in futures:
                     answers.update(future.result())
