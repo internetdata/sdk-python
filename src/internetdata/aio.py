@@ -82,6 +82,7 @@ from ._core import (
     split_login,
     storage_refusal,
     transferred_async,
+    unsendable,
 )
 from ._generated.api.database_v_2 import (
     database_checksum_v2,
@@ -465,6 +466,10 @@ class AsyncInternetData:
         for ip in unique:
             if is_bogon(ip):
                 answers[ip] = bogon_result(ip)
+                continue
+            refused = unsendable(ip, agents.get(ip))
+            if refused is not None:
+                answers[ip] = refused
                 continue
             hit = self._cache.get((ip, agents.get(ip))) if self._cache is not None else None
             if hit is not None:

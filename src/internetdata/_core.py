@@ -699,7 +699,9 @@ def request(
     `sync_detailed` sends through httpx alone, and httpx has no bound on the attempt.
     """
     http = client.get_httpx_client()
-    req = http.build_request(**endpoint._get_kwargs(**params), timeout=httpx.Timeout(bound))
+    req = written(
+        lambda: http.build_request(**endpoint._get_kwargs(**params), timeout=httpx.Timeout(bound))
+    )
     res = exchange(http, req, bound)
     return decoded(endpoint, client, res) if decode else res
 
@@ -714,9 +716,35 @@ async def request_async(
 ) -> httpx.Response:
     """`request`, awaited."""
     http = client.get_async_httpx_client()
-    req = http.build_request(**endpoint._get_kwargs(**params), timeout=httpx.Timeout(bound))
+    req = written(
+        lambda: http.build_request(**endpoint._get_kwargs(**params), timeout=httpx.Timeout(bound))
+    )
     res = await exchange_async(http, req, bound)
     return decoded(endpoint, client, res) if decode else res
+
+
+def written(build: Callable[[], httpx.Request]) -> httpx.Request:
+    """The request `build` makes, or a `bad_request` for text no request can hold: one with no
+    UTF-8 was a raw `UnicodeEncodeError`, and one of 100 KB in the URL a raw
+    `httpx.InvalidURL` (3.7.1). The message never repeats the text."""
+    try:
+        return build()
+    except (httpx.InvalidURL, UnicodeError):
+        pass
+    raise InternetDataError(
+        "bad_request", "no request can hold this text: it is too long or has no UTF-8"
+    )
+
+
+def unsendable(ip: str, agent: str | None) -> InternetDataError | None:
+    """The error of a batch entry whose address or user agent has no UTF-8, which would
+    otherwise fail every address sent with it, or None."""
+    try:
+        ip.encode("utf-8")
+        (agent or "").encode("utf-8")
+    except UnicodeError:
+        return InternetDataError("bad_request", "no request can hold this text: it has no UTF-8")
+    return None
 
 
 def decoded(
@@ -851,7 +879,7 @@ def oauth_request(
     """One attempt at an OAuth endpoint, carrying no credential, its failure raised. `body`
     goes as JSON, for `register`; every other one sends a form or nothing."""
     http = client.get_httpx_client()
-    req = _oauth_build(http, method, path, form, bound, body)
+    req = written(lambda: _oauth_build(http, method, path, form, bound, body))
     return oauth_checked(exchange(http, req, bound))
 
 
@@ -865,7 +893,7 @@ async def oauth_request_async(
 ) -> httpx.Response:
     """`oauth_request`, awaited."""
     http = client.get_async_httpx_client()
-    req = _oauth_build(http, method, path, form, bound, body)
+    req = written(lambda: _oauth_build(http, method, path, form, bound, body))
     return oauth_checked(await exchange_async(http, req, bound))
 
 
