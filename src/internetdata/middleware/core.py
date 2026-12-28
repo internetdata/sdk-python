@@ -7,7 +7,9 @@ shared conformance corpus is asserted once for Python rather than once per frame
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import inspect
 import ipaddress
 import logging
 import string
@@ -111,13 +113,22 @@ _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 
 def _check_callable(value: object, name: str) -> None:
-    """Refuse an option that is set and cannot be called, where the middleware is built:
-    built, it raised `TypeError` out of every request it saw."""
+    """Refuse an option that is set and cannot be called as the core calls it, where the
+    middleware is built: built, one that is no function raised `TypeError` out of every request."""
     if value is not None and not callable(value):
         raise TypeError(
             f"internetdata: {name} must be callable, or None to leave it unset, "
             f"not {type(value).__name__}"
         )
+    # Called and never awaited: an async ``skip`` answered a coroutine, which is true, so
+    # every request was skipped, and an async ``ip_selector`` resolved no address.
+    called = value
+    while isinstance(called, functools.partial):
+        called = called.func
+    if inspect.iscoroutinefunction(called) or inspect.iscoroutinefunction(
+        getattr(called, "__call__", None)  # noqa: B004 - the object's own async __call__
+    ):
+        raise TypeError(f"internetdata: {name} must not be async: it is called, never awaited")
 
 
 def names_crawler(agent: str) -> bool:

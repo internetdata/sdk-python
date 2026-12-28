@@ -11,6 +11,7 @@ failed lookup the middleware already lets through, or refuses under `fail_closed
 from __future__ import annotations
 
 import asyncio
+import functools
 import ipaddress
 import logging
 from typing import Any
@@ -74,6 +75,29 @@ def test_a_function_or_nothing_builds(name: str) -> None:
         for value in (None, lambda _request: None):
             built: dict[str, Any] = {name: value}
             core(Options(**built), default_selector)
+
+
+async def a_coroutine(*_: object) -> bool:
+    return False
+
+
+class AsyncCall:
+    async def __call__(self, request: object) -> bool:
+        return False
+
+
+@pytest.mark.parametrize("cls", [Core, AsyncCore])
+@pytest.mark.parametrize(
+    "value",
+    [a_coroutine, functools.partial(a_coroutine, 1), AsyncCall()],
+    ids=["function", "partial", "object"],
+)
+@pytest.mark.parametrize("name", ["skip", "ip_selector"])
+def test_an_async_option_the_core_would_never_await_is_refused(
+    cls: type[Core[Req]] | type[AsyncCore[Req]], name: str, value: Any
+) -> None:
+    with pytest.raises(TypeError, match=f"{name} must not be async"):
+        cls(Options(api_key="k_1", **{name: value}), default_selector)
 
 
 def explode(_message: str) -> None:
