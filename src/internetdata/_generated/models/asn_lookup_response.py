@@ -52,11 +52,11 @@ class AsnLookupResponse:
         downstreams (list[int] | Unset): Those AS numbers, ascending, up to 20000. On a paid plan.
         reverse_asn (ReverseAsn | Unset): From Reverse ASN: how many registered domains the AS hosts, and the 10 most
             popular. Its database lists up to 1,000 an AS. On a paid plan.
-        hosted_domains (AsnHostedDomains | Unset): The shape of the deprecated `hosted_domains`: the same as
-            `ReverseAsn`, the shape of the member that replaces it.
-        cap_reached (bool | Unset): On every answer, `false`: a key past its organization's quota, or a paid key's
-            overage cap, is refused with a `429` rather than answered (since 2026-12-04), and the member stays for the
-            clients that read it.
+        hosted_domains (AsnHostedDomains | Unset): The shape of `hosted_domains`, which is no longer returned: the same
+            as `ReverseAsn`, the shape of the member that replaced it.
+        cap_reached (bool | Unset): No longer returned: a key past its organization's quota, or a paid key's overage
+            cap, is refused with a `429`, never answered with fewer fields. It stays in this specification until the client
+            libraries' next major version.
     """
 
     asn: int

@@ -487,7 +487,12 @@ class ClassDetail:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ProxyDetail:
     """A row of Residential, Datacenter or Mobile Proxy IP, over a rolling 90-day window.
-    Empty when the flag above it is false."""
+    Empty when the flag above it is false.
+
+    `match` is how the address matched, on the residential and mobile proxy details only:
+    `address` (this address itself) or `block` (another address in its IPv6 /64, over that
+    /64's last 7 days, which every other field then describes). One the API adds after this
+    release comes back as the string served."""
 
     provider: str | None = None
     provider_name: str | None = None
@@ -496,6 +501,7 @@ class ProxyDetail:
     hits: int | None = None
     hits_days_pct: int | None = None
     providers_num: int | None = None
+    match: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

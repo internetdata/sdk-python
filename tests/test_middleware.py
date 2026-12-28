@@ -344,6 +344,20 @@ def test_an_isp_proxy_condition_blocks_a_served_true_and_is_a_plan_gap_on_a_free
     assert [message.split(",")[0] for message in by_object] == ["block_condition names ispproxy"]
 
 
+def test_a_proxy_match_condition_blocks_how_the_address_matched() -> None:
+    """A condition tells a residential or mobile proxy seen at this address from one seen
+    elsewhere in its IPv6 /64."""
+    served = ANSWERS["paid-every-detail"]
+    for condition, blocked in (
+        ({"resproxy": {"match": "address"}}, True),
+        ({"resproxy": {"match": "block"}}, False),
+        ({"mobproxy": {"match": "block"}}, True),
+    ):
+        core = _core(client=_serving(served), block_condition=condition)
+        lookup = core.evaluate(Req(ip=served["ip"]))
+        assert lookup is not None and lookup.blocked is blocked, condition
+
+
 def test_a_place_condition_blocks_a_served_place_and_is_a_plan_gap_on_a_free_answer() -> None:
     """`is_place` and `place` are a paid answer's: a served true blocks, a served false passes,
     and the free answer, which carries neither, passes with the plan gap named."""

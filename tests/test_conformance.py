@@ -636,12 +636,17 @@ def _vocabulary_case_ids() -> list[str]:
 def test_a_value_the_api_adds_to_a_vocabulary_comes_back_as_served(
     make_client: ClientFactory, name: str
 ) -> None:
-    """A tier, standing, license type, format or outcome no published list holds is the
-    API's to add, and the answer still reads: through 2.15.2 every one failed the call as a
-    retried `server_error`, so the API could add none without breaking every installed
-    copy."""
+    """A tier, standing, license type, format, outcome or proxy match no published list
+    holds is the API's to add, and the answer still reads: through 2.15.2 every one failed the
+    call as a retried `server_error`, so the API could add none without breaking every
+    installed copy."""
     (case,) = (c for c in TESTDATA["vocabulary"]["cases"] if c["name"] == name)
-    path, envelope, call = VOCABULARY_CALLS[case["call"]]
+    if case["call"] == "lookup":
+        target = case["target"]
+        path, envelope = f"/{target}", None
+        call: Callable[[ClientAdapter], Any] = lambda client: client.lookup(target)
+    else:
+        path, envelope, call = VOCABULARY_CALLS[case["call"]]
     stub = Stub({path: {"body": case["answer"]}})
     client = make_client(transport=stub.transport, retries=0)
 

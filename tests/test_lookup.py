@@ -755,6 +755,14 @@ MALFORMED: dict[str, tuple[str, dict[str, Any]]] = {
             },
         },
     ),
+    "a proxy's match a number": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8", "resproxy": {**EVERY_DETAIL["resproxy"], "match": 1}},
+    ),
+    "a proxy's match null": (
+        "lookup",
+        {**EVERY_DETAIL, "ip": "8.8.8.8", "mobproxy": {**EVERY_DETAIL["mobproxy"], "match": None}},
+    ),
     "ispproxy null": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "ispproxy": None}),
     "ispproxy a list": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "ispproxy": []}),
     "ispproxy a string": ("lookup", {**EVERY_DETAIL, "ip": "8.8.8.8", "ispproxy": "x"}),

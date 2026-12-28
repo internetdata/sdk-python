@@ -98,6 +98,7 @@ from .oauth_metadata import OauthMetadata
 from .oauth_revoke_response_200 import OauthRevokeResponse200
 from .place_detail import PlaceDetail
 from .proxy_detail import ProxyDetail
+from .proxy_detail_match import ProxyDetailMatch
 from .pubproxy_detail import PubproxyDetail
 from .reverse_asn import ReverseAsn
 from .reverse_ip import ReverseIp
@@ -211,6 +212,7 @@ __all__ = (
     "OauthRevokeResponse200",
     "PlaceDetail",
     "ProxyDetail",
+    "ProxyDetailMatch",
     "PubproxyDetail",
     "ReverseAsn",
     "ReverseIp",

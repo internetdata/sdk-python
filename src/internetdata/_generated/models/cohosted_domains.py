@@ -11,8 +11,8 @@ T = TypeVar("T", bound="CohostedDomains")
 
 @_attrs_define
 class CohostedDomains:
-    """The shape of the deprecated `cohosted_domains`: the same as `DomainReverseIp`, the shape of the member that replaces
-    it.
+    """The shape of `cohosted_domains`, which is no longer returned: the same as `DomainReverseIp`, the shape of the member
+    that replaced it.
 
         Attributes:
             ip (str): The domain's first IPv4 address, `''` where it has none.

@@ -32,7 +32,7 @@ class BotDetail:
         verified_by (str | Unset): How a verified address verified: `list` (the operator publishes it), `rdns` (its
             reverse DNS name ends in a suffix the operator documents and resolves back) or `owner` (the operator's own
             space, seen claiming its bot); empty when not verified.
-        confidence (str | Unset): `high`, `medium` or `low`: how sure we are the address is what the row says.
+        confidence (str | Unset): `high` or `medium`: how sure we are the address is what the row says.
         first_seen (str | Unset): The first day the address was seen as such.
         last_seen (str | Unset): The last day it was.
     """

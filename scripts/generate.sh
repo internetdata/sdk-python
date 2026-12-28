@@ -67,7 +67,8 @@ sed -i -e 's/^    token: str$/    token: str = field(repr=False)/' \
 # stops emitting stops this script rather than leaving one enum closed.
 for enum in entitlement_plan_tier standing database_format download_outcome \
     database_license_type_type_1 database_license_type_type_2_type_1 \
-    database_license_type_type_3_type_1 user_agent_verdict_verdict ispproxy_detail_confidence ; do
+    database_license_type_type_3_type_1 user_agent_verdict_verdict ispproxy_detail_confidence \
+    proxy_detail_match ; do
     file="src/internetdata/_generated/models/${enum}.py"
     [ -f "$file" ] || { echo "no ${file}: the generated enums moved" >&2 ; exit 1 ; }
     class="$(sed -n 's/^class \([A-Za-z0-9]*\)(StrEnum):$/\1/p' "$file")"

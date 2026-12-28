@@ -86,11 +86,11 @@ def sync_detailed(
     is registered and which DNS record types it has; from the starter tier the records themselves, up to
     100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
     tier
-    the network announcing each address, the other domains on its first IPv4 address, the domains naming
-    it
-    their nameserver or mail server, what its home page says of itself and links to, and the domains
-    whose
-    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    the network announcing each address, the domains naming it their nameserver or mail server, what its
+    home
+    page says of itself and links to, and the domains whose home page redirects or links to it; on the
+    max
+    tier the other domains on its first IPv4 address and the company IP Company names by it. An
     internationalized name is answered under its punycode spelling.
 
     Args:
@@ -126,11 +126,11 @@ def sync(
     is registered and which DNS record types it has; from the starter tier the records themselves, up to
     100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
     tier
-    the network announcing each address, the other domains on its first IPv4 address, the domains naming
-    it
-    their nameserver or mail server, what its home page says of itself and links to, and the domains
-    whose
-    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    the network announcing each address, the domains naming it their nameserver or mail server, what its
+    home
+    page says of itself and links to, and the domains whose home page redirects or links to it; on the
+    max
+    tier the other domains on its first IPv4 address and the company IP Company names by it. An
     internationalized name is answered under its punycode spelling.
 
     Args:
@@ -161,11 +161,11 @@ async def asyncio_detailed(
     is registered and which DNS record types it has; from the starter tier the records themselves, up to
     100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
     tier
-    the network announcing each address, the other domains on its first IPv4 address, the domains naming
-    it
-    their nameserver or mail server, what its home page says of itself and links to, and the domains
-    whose
-    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    the network announcing each address, the domains naming it their nameserver or mail server, what its
+    home
+    page says of itself and links to, and the domains whose home page redirects or links to it; on the
+    max
+    tier the other domains on its first IPv4 address and the company IP Company names by it. An
     internationalized name is answered under its punycode spelling.
 
     Args:
@@ -199,11 +199,11 @@ async def asyncio(
     is registered and which DNS record types it has; from the starter tier the records themselves, up to
     100 a type, the organization's IP ranges and whether it is a disposable email domain; from the scale
     tier
-    the network announcing each address, the other domains on its first IPv4 address, the domains naming
-    it
-    their nameserver or mail server, what its home page says of itself and links to, and the domains
-    whose
-    home page redirects or links to it; on the max tier the company IP Company names by it. An
+    the network announcing each address, the domains naming it their nameserver or mail server, what its
+    home
+    page says of itself and links to, and the domains whose home page redirects or links to it; on the
+    max
+    tier the other domains on its first IPv4 address and the company IP Company names by it. An
     internationalized name is answered under its punycode spelling.
 
     Args:

@@ -52,9 +52,11 @@ class LookupResponse:
         asn (Asn): The network announcing the address, from IP ASN.
         hostname (str): The name the address's reverse DNS (PTR) record points to in IP RDNS, empty when it has none.
         is_vpn (bool | Unset): In VPN IP: a VPN service's server. On a paid plan.
-        is_resproxy (bool | Unset): In Residential Proxy IP's 90-day window: a residential proxy exit. On a paid plan.
+        is_resproxy (bool | Unset): In Residential Proxy IP's 90-day window: a residential proxy exit. An IPv6 address
+            counts for 7 days after any address in its /64 was one. On a paid plan.
         is_dcproxy (bool | Unset): In Datacenter Proxy IP's 90-day window. On a paid plan.
-        is_mobproxy (bool | Unset): In Mobile Proxy IP's 90-day window. On a paid plan.
+        is_mobproxy (bool | Unset): In Mobile Proxy IP's 90-day window. An IPv6 address counts for 7 days after any
+            address in its /64 was. On a paid plan.
         is_ispproxy (bool | Unset): In ISP Proxy IP's 90-day window: a proxy server in a datacenter, on address space an
             internet service provider registers or announces. On a paid plan.
         is_pubproxy (bool | Unset): In Public Proxy IP's 90-day window: a public proxy listens here, or its traffic left
@@ -75,9 +77,15 @@ class LookupResponse:
         is_place (bool | Unset): In IP Place: the address's range serves a place, such as an airport, a hotel or a
             campus. On a paid plan.
         vpn (ClassDetail | Unset):
-        resproxy (ProxyDetail | Unset):
-        dcproxy (ProxyDetail | Unset):
-        mobproxy (ProxyDetail | Unset):
+        resproxy (ProxyDetail | Unset): A proxy pool's sightings of the address in the last 90 days or, where `match` is
+            `block`, of its IPv6 /64
+            in the last 7.
+        dcproxy (ProxyDetail | Unset): A proxy pool's sightings of the address in the last 90 days or, where `match` is
+            `block`, of its IPv6 /64
+            in the last 7.
+        mobproxy (ProxyDetail | Unset): A proxy pool's sightings of the address in the last 90 days or, where `match` is
+            `block`, of its IPv6 /64
+            in the last 7.
         ispproxy (IspproxyDetail | Unset): ISP Proxy IP's detail: a proxy server in a datacenter, on address space an
             internet
             service provider registers or announces, listed at least once in the last 90 days.
@@ -100,12 +108,12 @@ class LookupResponse:
         rwhois (Rwhois | Unset): IP RWHOIS's most specific network covering the address. On a paid plan.
         reverse_ip (ReverseIp | Unset): From Reverse IP: how many registered domains resolve to the address, and the 10
             most popular. Its database lists up to 1,000 an address. On a paid plan.
-        hosted_domains (HostedDomains | Unset): The shape of the deprecated `hosted_domains`: the same as `ReverseIp`,
-            the shape of the member that replaces it.
+        hosted_domains (HostedDomains | Unset): The shape of `hosted_domains`, which is no longer returned: the same as
+            `ReverseIp`, the shape of the member that replaced it.
         user_agent (UserAgentVerdict | Unset):
-        cap_reached (bool | Unset): On every answer, `false`: a key past its organization's quota, or a paid key's
-            overage cap, is refused with a `429` rather than answered (since 2026-12-04), and the member stays for the
-            clients that read it.
+        cap_reached (bool | Unset): No longer returned: a key past its organization's quota, or a paid key's overage
+            cap, is refused with a `429`, never answered with fewer fields. It stays in this specification until the client
+            libraries' next major version.
     """
 
     ip: str

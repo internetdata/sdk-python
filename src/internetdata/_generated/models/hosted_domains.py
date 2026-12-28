@@ -13,11 +13,12 @@ T = TypeVar("T", bound="HostedDomains")
 
 @_attrs_define
 class HostedDomains:
-    """The shape of the deprecated `hosted_domains`: the same as `ReverseIp`, the shape of the member that replaces it.
+    """The shape of `hosted_domains`, which is no longer returned: the same as `ReverseIp`, the shape of the member that
+    replaced it.
 
-    Attributes:
-        total (int): How many registered domains resolve to the address.
-        domains (list[str] | Unset): Up to 10 of them, the most popular first; `[]` when none does.
+        Attributes:
+            total (int): How many registered domains resolve to the address.
+            domains (list[str] | Unset): Up to 10 of them, the most popular first; `[]` when none does.
     """
 
     total: int

@@ -44,8 +44,8 @@ class DomainLookupResponse:
             ASN; `[]` where it resolves to none. On a paid plan.
         reverse_ip (DomainReverseIp | Unset): From Reverse IP: the other registered domains on the domain's first IPv4
             address, how many and the 10 most popular. On a paid plan.
-        cohosted_domains (CohostedDomains | Unset): The shape of the deprecated `cohosted_domains`: the same as
-            `DomainReverseIp`, the shape of the member that replaces it.
+        cohosted_domains (CohostedDomains | Unset): The shape of `cohosted_domains`, which is no longer returned: the
+            same as `DomainReverseIp`, the shape of the member that replaced it.
         reverse_ns (DomainReverseNs | Unset): From Reverse NS: the registered domains using the domain as their
             nameserver, how many and the 10 most popular. On a paid plan.
         reverse_mx (DomainReverseMx | Unset): From Reverse MX: the registered domains using the domain as their mail
@@ -60,9 +60,9 @@ class DomainLookupResponse:
             the 10 most popular. On a paid plan.
         backlinks (DomainBacklinks | Unset): The registered domains whose home page links to this one, how many and the
             10 most popular. On a paid plan.
-        cap_reached (bool | Unset): On every answer, `false`: a key past its organization's quota, or a paid key's
-            overage cap, is refused with a `429` rather than answered (since 2026-12-04), and the member stays for the
-            clients that read it.
+        cap_reached (bool | Unset): No longer returned: a key past its organization's quota, or a paid key's overage
+            cap, is refused with a `429`, never answered with fewer fields. It stays in this specification until the client
+            libraries' next major version.
     """
 
     domain: str

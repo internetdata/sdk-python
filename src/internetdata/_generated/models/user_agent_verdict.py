@@ -21,7 +21,7 @@ class UserAgentVerdict:
         verdict (UserAgentVerdictVerdict): `verified`: the agent's operator vouches for this address as it. `spoofed`:
             the operator of a bot that publishes its addresses, or whose registered space it uses, does not vouch for this
             one, or this address posed as the bot before. `unverifiable`: a bot no published list or registered space can
-            confirm. `not_bot`: a browser, an app or a script.
+            confirm, or an address that may still be its operator's. `not_bot`: a browser, an app or a script.
     """
 
     agent: str

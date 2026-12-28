@@ -21,7 +21,7 @@ class SatelliteDetail:
         segment (str | Unset): Who the space serves, such as consumer or maritime.
         country (str | Unset): ISO 3166 country code.
         asn (int | Unset): The AS the operator announces it from.
-        confidence (str | Unset): `high`, `medium` or `low`.
+        confidence (str | Unset): `high` or `medium`.
     """
 
     provider: str | Unset = UNSET

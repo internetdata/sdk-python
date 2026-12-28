@@ -19,7 +19,7 @@ class CarrierDetail:
         mcc (str | Unset): Its mobile country code.
         mnc (str | Unset): Its mobile network code.
         country (str | Unset): ISO 3166 country code.
-        confidence (str | Unset): `high`, `medium` or `low`.
+        confidence (str | Unset): `high` or `medium`.
     """
 
     name: str | Unset = UNSET
