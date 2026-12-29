@@ -512,9 +512,9 @@ class IspproxyDetail:
 
     `provider` is empty where the address is unattributed, and the likely one below `high`
     confidence. `confidence` is how sure we are that the address is an ISP proxy: `high`
-    where we're sure, `medium` where it likely is, and `low` where it may be, on evidence too
-    weak to block it on alone; one the API adds after this release comes back as the string
-    served. Unlike `ProxyDetail` there are no hit counts.
+    where we're sure, `medium` where it likely is, and `low` where we're less sure than that;
+    one the API adds after this release comes back as the string served. Unlike `ProxyDetail`
+    there are no hit counts.
     """
 
     provider: str | None = None
