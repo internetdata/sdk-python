@@ -92,7 +92,7 @@ T = TypeVar("T")
 
 def check_base_url(base_url: str | None) -> str:
     """`base_url`, or the default for None or an empty one, once it is an http or https URL with
-    a host that httpx can read.
+    a host that httpx can read and no ``@`` past it that could be the end of a login.
 
     Refused where it is SET: `https://h:abc` raised a raw `httpx.InvalidURL` from every call,
     while a port past 65535, or a URL with no scheme or no host, failed each one (3.7.0). Never
@@ -117,7 +117,37 @@ def check_base_url(base_url: str | None) -> str:
             "base_url is not an http or https URL that a request can be sent to: check its "
             "scheme, its host and its port"
         )
+    if _ends_a_login(base_url):
+        raise ValueError(
+            "base_url holds an @ past its host, as a password with a raw /, ? or # leaves one: "
+            "percent-encode the password, or write an @ that a path means as %40"
+        )
     return base_url
+
+
+def _ends_a_login(base_url: str) -> bool:
+    """Whether `base_url` holds an ``@`` past its host that could be the end of a login. A
+    password with a raw ``/``, ``?`` or ``#`` ends the host early:
+    ``https://alice:123/456@api.internetdata.io`` names the host ``alice`` and the port 123, so
+    the API key would be sent there.
+
+    An ``@`` a path means is taken where what follows it, up to the next ``/``, holds no ``.``
+    or ``:``, and either it opens a segment after the first or the host names no port."""
+    after = base_url.partition("://")[2]
+    past = re.search(r"[/?#]", after)
+    if past is None:
+        return False
+    authority, rest = after[: past.start()], after[past.start() :]
+    path = re.split(r"[?#]", rest, maxsplit=1)[0]
+    if "@" in rest[len(path) :]:
+        return True
+    port = ":" in authority.rpartition("@")[2].rpartition("]")[2]
+    for i, segment in enumerate(path.split("/")[1:]):
+        _, found, name = segment.partition("@")
+        opens = i > 0 and segment.startswith("@")
+        if found and ("." in name or ":" in name or (port and not opens)):
+            return True
+    return False
 
 
 class _Login(httpx.BasicAuth):
@@ -150,14 +180,8 @@ def split_login(base_url: str) -> tuple[str, httpx.BasicAuth | None]:
         url = httpx.URL(base_url)
     except httpx.InvalidURL:
         url = None
-    # An `@` in the query or the fragment is a password holding an unescaped `#` or `?`. Raised
-    # outside the `except`, since httpx's message can quote part of that password.
-    if (
-        url is None
-        or url.scheme not in ("http", "https")
-        or not url.host
-        or "@" in url.query.decode() + url.fragment
-    ):
+    # Raised outside the `except`, since httpx's message can quote part of a password.
+    if url is None or url.scheme not in ("http", "https") or not url.host:
         raise ValueError(
             "base_url holds a user or a password, and is no http or https URL that a request "
             "can be sent to"

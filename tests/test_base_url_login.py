@@ -219,3 +219,51 @@ def test_a_base_url_with_no_login_is_taken_as_before(flavor: str) -> None:
         else:
             asyncio.run(client.lookup("8.8.8.8"))
     assert seen == ["https://h.example/a@b/8.8.8.8"]
+
+
+# A password with a raw /, ? or # ends the host early, so the URL read as another host's.
+CORPUS = TESTDATA["baseUrlLogin"]
+REFUSED = [
+    *CORPUS["refused"],
+    "https://alice:/456@api.internetdata.io",
+    "https://alice:123/x/@y/z@api.internetdata.io",
+    "https://alice:1/@localhost:8080",
+    "https://alice:123/456@[::1]",
+    "https://alice/456@api.internetdata.io",
+    "https://bob:pw@alice:123/456@api.internetdata.io",
+]
+ACCEPTED = [
+    *CORPUS["accepted"],
+    "https://proxy.example.test/v1/@edge",
+    "https://proxy.example.test:8443/v1/@edge",
+    "https://proxy.example.test/a@b",
+    "https://[::1]/a@b",
+]
+
+
+@pytest.mark.parametrize("kind", [InternetData, AsyncInternetData])
+@pytest.mark.parametrize("base_url", REFUSED)
+def test_a_password_that_ends_the_host_early_is_refused_where_it_is_set(
+    kind: type[InternetData | AsyncInternetData], base_url: str
+) -> None:
+    sent: list[str] = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        sent.append(str(request.url))
+        return httpx.Response(404, json={})
+
+    with pytest.raises(ValueError, match="base_url") as refused:
+        kind("k_1", base_url=base_url, transport=httpx.MockTransport(serve))
+
+    told = str(refused.value)
+    for part in ("alice", "123", "456", "internetdata", "localhost", base_url):
+        assert part not in told
+    assert refused.value.__context__ is None and sent == []
+
+
+@pytest.mark.parametrize("kind", [InternetData, AsyncInternetData])
+@pytest.mark.parametrize("base_url", ACCEPTED)
+def test_an_at_sign_a_path_means_is_taken(
+    kind: type[InternetData | AsyncInternetData], base_url: str
+) -> None:
+    kind("k_1", base_url=base_url)
