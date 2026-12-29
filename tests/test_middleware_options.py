@@ -355,3 +355,47 @@ def test_an_on_warn_that_schedules_its_own_task_is_left_to_it(
         asyncio.run(main())
 
     assert len(said) == 1 and _lines(caplog) == []
+
+
+@pytest.mark.parametrize("how", ["stuck", "cancels itself"])
+def test_an_async_on_warn_that_never_delivers_neither_holds_nor_fails_the_request(
+    how: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def sink(message: str) -> None:
+        if how == "stuck":
+            await asyncio.Event().wait()
+        raise asyncio.CancelledError
+
+    async def main() -> Lookup | None:
+        on_warn: Any = sink
+        core: AsyncCore[Req] = AsyncCore(
+            Options(api_key="k_1", timeout=0.05, on_warn=on_warn), lambda _: None
+        )
+        return await asyncio.wait_for(core.evaluate(Req()), 5)
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        lookup = asyncio.run(main())
+
+    assert lookup is not None and lookup.blocked is False
+    assert "could not resolve a client address" in caplog.text
+
+
+def test_a_request_canceled_while_an_async_on_warn_runs_stays_canceled(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def sink(message: str) -> None:
+        await asyncio.Event().wait()
+
+    async def main() -> bool:
+        on_warn: Any = sink
+        core: AsyncCore[Req] = AsyncCore(Options(api_key="k_1", on_warn=on_warn), lambda _: None)
+        request = asyncio.ensure_future(core.evaluate(Req()))
+        await asyncio.sleep(0.05)
+        request.cancel()
+        await asyncio.wait([request])
+        return request.cancelled()
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        assert asyncio.run(main()) is True
+
+    assert "could not resolve a client address" in caplog.text

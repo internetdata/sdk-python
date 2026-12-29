@@ -255,8 +255,9 @@ class Options(Generic[Req]):
     #: Where warnings go, a lookup that failed in passing included. Defaults to the
     #: "internetdata" logger, where a refused key, a spent quota and a lookup answered with a
     #: 404, a wrong ``base_url``, are logged as errors. ``AsyncCore`` awaits an ``async def``
-    #: one before the request goes on; the lines of one that nothing can await, ``Core``'s,
-    #: ``Guard``'s and those said while a middleware is built, go to the logger instead.
+    #: one before the request goes on, for ``timeout`` at the most; the lines of one that
+    #: nothing can await, ``Core``'s, ``Guard``'s and those said while a middleware is built,
+    #: go to the logger instead.
     on_warn: Callable[[str], None] | None = None
     #: Let a verified crawler through. On, the request's own ``User-Agent``, its first 1,024
     #: bytes, goes with its lookup when it names a crawler and the client address is public,
@@ -595,17 +596,22 @@ class AsyncCore(_Base[Req]):
             self._pending.append((pending, message))
 
     async def _deliver(self) -> None:
-        """Await an async ``on_warn`` with each line still waiting for it."""
+        """Await an async ``on_warn`` with each line still waiting for it, holding the request
+        no longer for one than a lookup may."""
         while self._pending:
             pending, message = self._pending.pop(0)
             try:
-                await pending
+                async with asyncio.timeout(self._timeout):
+                    await pending
+            except asyncio.CancelledError:
+                task = asyncio.current_task()
+                # The request's own cancellation, not one `on_warn` raised by itself.
+                if task is not None and task.cancelling():
+                    _log.warning("%s", message)
+                    raise
+                _sink_failed(message)
             except Exception:  # noqa: BLE001 - a warning sink that fails must never fail the request
-                _sink_raised(message)
-            except BaseException:
-                # Cancelled while the line was on its way.
-                _log.warning("%s", message)
-                raise
+                _sink_failed(message)
 
     async def evaluate(self, request: Req) -> Lookup | None:
         """Classify one request. Answers None when skip claimed it."""
@@ -835,7 +841,7 @@ def _say(on_warn: Callable[[str], None] | None, message: str) -> Awaitable[objec
     try:
         answer = cast("Callable[[str], object]", on_warn)(message)
     except Exception:  # noqa: BLE001 - a warning sink that fails must never fail the request
-        _sink_raised(message)
+        _sink_failed(message)
         return None
     # A task or a future runs by itself.
     if inspect.isawaitable(answer) and not asyncio.isfuture(answer):
@@ -843,9 +849,9 @@ def _say(on_warn: Callable[[str], None] | None, message: str) -> Awaitable[objec
     return None
 
 
-def _sink_raised(message: str) -> None:
+def _sink_failed(message: str) -> None:
     _log.warning("%s", message)
-    _log.exception("internetdata: on_warn raised, so the warning above went to the log")
+    _log.exception("internetdata: on_warn failed, so the warning above went to the log")
 
 
 def _log_unawaited(warned: set[str], pending: Awaitable[object], message: str) -> None:
