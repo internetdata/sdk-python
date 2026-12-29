@@ -507,19 +507,25 @@ class InternetData:
         finally:
             for ip, flight in led.items():
                 self._flights.land((ip, agents.get(ip)), flight, Abandoned())
+        abandoned: list[str] = []
         for ip, flight in joined.items():
             try:
                 answers[ip] = flight.result()
             except InternetDataError as err:
                 answers[ip] = landed_error(err)
             except Abandoned:
-                # Its leader stopped before the answer landed, so this one goes alone.
-                try:
-                    answers[ip] = self.lookup(
-                        ip, user_agent=agents.get(ip), retries=retries, timeout=timeout
-                    )
-                except InternetDataError as err:
-                    answers[ip] = err
+                abandoned.append(ip)
+        if abandoned:
+            # Their leader stopped before the answers landed, so they are asked again, together.
+            answers.update(
+                self.lookup_batch(
+                    abandoned,
+                    user_agents={ip: agents[ip] for ip in abandoned if ip in agents},
+                    concurrency=concurrency,
+                    retries=retries,
+                    timeout=timeout,
+                )
+            )
         raise_capped_entries(answers)
         return {ip: answers[carried(ip)] for ip in asked}
 

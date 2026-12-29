@@ -392,3 +392,58 @@ def test_closing_stops_an_event_loop_that_is_still_running() -> None:
         finally:
             other.close()
     assert server.paths == ["/45.83.91.1"]
+
+
+ABANDONED = [f"45.83.91.{i}" for i in range(1, 7)]
+
+
+class Interrupt(BaseException):
+    pass
+
+
+def test_sync_a_batch_that_waited_on_an_interrupted_one_asks_again_as_one_batch() -> None:
+    origin = Origin(STAGGER)
+    interrupted: list[bool] = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        response = origin._handle_sync(request)
+        if not interrupted:
+            interrupted.append(True)
+            raise Interrupt
+        return response
+
+    with InternetData(transport=httpx.MockTransport(serve), timeout=None) as client:
+
+        def lead() -> Any:
+            try:
+                return client.lookup_batch(ABANDONED)
+            except Interrupt:
+                return None
+
+        led, waited = in_threads(lead, later(lambda: client.lookup_batch(ABANDONED)))
+
+    assert led is None
+    assert [waited[ip].ip for ip in ABANDONED] == ABANDONED
+    assert origin.paths == ["/batch", "/batch"]
+    assert origin.batched == [ABANDONED, ABANDONED]
+
+
+def test_async_a_batch_that_waited_on_a_canceled_one_asks_again_as_one_batch() -> None:
+    origin = Origin(STAGGER)
+
+    async def main() -> Any:
+        async with AsyncInternetData(transport=origin.aio) as client:
+            leader = asyncio.ensure_future(client.lookup_batch(ABANDONED))
+            await asyncio.sleep(STAGGER / 4)
+            waiter = asyncio.ensure_future(
+                client.lookup_batch(ABANDONED, user_agents={}, concurrency=2)
+            )
+            await asyncio.sleep(STAGGER / 4)
+            leader.cancel()
+            return await waiter
+
+    waited = asyncio.run(main())
+
+    assert [waited[ip].ip for ip in ABANDONED] == ABANDONED
+    assert origin.paths == ["/batch", "/batch"]
+    assert origin.batched == [ABANDONED, ABANDONED]
