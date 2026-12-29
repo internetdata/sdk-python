@@ -684,7 +684,7 @@ def batch_answers(chunk: list[str], body: dict[str, Any]) -> dict[str, Result | 
         elif ip in errors:
             try:
                 out[ip] = entry_error(errors[ip])
-            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            except _UNREADABLE as exc:
                 out[ip] = malformed(exc, 200)
         else:
             out[ip] = InternetDataError(
@@ -818,6 +818,11 @@ def unsendable(ip: str, agent: str | None) -> InternetDataError | None:
     return None
 
 
+# What reading a body raises, the generated decoder included: `OverflowError` is a number past
+# a float's range, and `RecursionError` JSON nested past Python's limit.
+_UNREADABLE = (AttributeError, KeyError, OverflowError, RecursionError, TypeError, ValueError)
+
+
 def decoded(
     endpoint: ModuleType, client: AuthenticatedClient, res: httpx.Response
 ) -> httpx.Response:
@@ -838,7 +843,7 @@ def decoded(
     if 200 <= res.status_code < 300:
         try:
             endpoint._build_response(client=client, response=_capitalized(res))
-        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        except _UNREADABLE as exc:
             raise malformed(exc, res.status_code) from exc
     return res
 
@@ -1139,7 +1144,7 @@ def parse_entry(body: Any, parse: Callable[[dict[str, Any]], T], status: int) ->
         return parse(body)
     # AttributeError too: metadata's `schema` or `sample` as an array instead of an object
     # escaped 2.7.1 raw, out of `.items()` (measured 2026-10-12).
-    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+    except _UNREADABLE as exc:
         raise malformed(exc, status) from exc
 
 
@@ -1411,5 +1416,6 @@ def _deadline_passed(bound: float) -> InternetDataError:
 def _decode(content: bytes) -> Any:
     try:
         return json.loads(content)
-    except ValueError:
+    # JSON nested past Python's recursion limit is as unreadable as JSON cut short.
+    except (RecursionError, ValueError):
         return None
