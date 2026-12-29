@@ -12,6 +12,7 @@ import hashlib
 import inspect
 import ipaddress
 import logging
+import re
 import string
 import threading
 import time
@@ -21,9 +22,15 @@ from typing import Generic, Literal, NamedTuple, TypeVar
 
 from cachetools import TLRUCache
 
-from .._core import DEFAULT_BASE_URL, check_api_key, check_retries, check_timeout
+from .._core import (
+    DEFAULT_BASE_URL,
+    _is_address_object,
+    check_api_key,
+    check_retries,
+    check_timeout,
+)
 from ..aio import AsyncInternetData
-from ..bogon import carried, is_bogon, without_zone
+from ..bogon import carried, is_bogon, unmapped, without_zone
 from ..client import InternetData
 from ..errors import InternetDataError
 from ..models import Result
@@ -107,6 +114,12 @@ _BOGON_WARNING = "non-public client address"
 # naming it is no plan gap for that request.
 _UNSENT = ("user_agent",)
 
+# The longest answer of a selector read for a port or brackets: an address, its zone and a port
+# are far shorter, and a header a visitor writes can be megabytes.
+_MAX_PORTED = 128
+
+_PORT = re.compile(r":[0-9]{1,5}")
+
 # ``str.lower`` is Unicode-aware (the Kelvin sign lowercases to ``k``), and the terms are
 # plain ASCII, so only A-Z is folded.
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
@@ -129,6 +142,31 @@ def _check_callable(value: object, name: str) -> None:
         getattr(called, "__call__", None)  # noqa: B004 - the object's own async __call__
     ):
         raise TypeError(f"internetdata: {name} must not be async: it is called, never awaited")
+
+
+def _without_port(text: str) -> str:
+    """`text` without the port and the brackets a proxy wrote round a visitor's address:
+    ``a.b.c.d:port``, ``[v6]:port`` and ``[v6]``, the IPv4-mapped form read as the IPv4 address
+    it carries. Anything else is as it stands, a bare IPv6 address included, whose last group
+    looks like a port."""
+    if len(text) > _MAX_PORTED:
+        return text
+    kind: type[ipaddress.IPv4Address | ipaddress.IPv6Address]
+    if text.startswith("["):
+        address, closed, port = text[1:].partition("]")
+        kind = ipaddress.IPv6Address
+        read = closed == "]" and (port == "" or _PORT.fullmatch(port) is not None)
+    else:
+        address, colon, port = text.partition(":")
+        kind = ipaddress.IPv4Address
+        read = _PORT.fullmatch(colon + port) is not None
+    if not read:
+        return text
+    try:
+        kind(address)
+    except ValueError:
+        return text
+    return unmapped(address)
 
 
 def names_crawler(agent: str) -> bool:
@@ -287,9 +325,14 @@ class _Base(Generic[Req]):
         return bool(answer)
 
     def _resolve(self, request: Req) -> str | Lookup:
-        found = self._selector(request)
-        # Anything but text is no address, as an empty answer is none.
-        ip = found.strip() if isinstance(found, str) else ""
+        found: object = self._selector(request)
+        if inspect.iscoroutine(found):
+            found.close()
+        # An `ipaddress` address is taken as a lookup takes it.
+        if _is_address_object(found):
+            found = str(found)
+        # Anything else but text is no address, as an empty answer is none.
+        ip = _without_port(found.strip()) if isinstance(found, str) else ""
         if not ip:
             self._warn(
                 "could not resolve a client address from this request; pass an "

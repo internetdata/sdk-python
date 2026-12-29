@@ -21,6 +21,7 @@ import threading
 import time
 from collections.abc import Callable
 from typing import Any, Self
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -1508,3 +1509,109 @@ def test_a_guard_warns_through_the_logger_by_default(caplog: pytest.LogCaptureFi
     with caplog.at_level("WARNING", logger="internetdata"):
         Guard({"is_hosting": True}).blocks(found)
     assert ["block condition names is_hosting" in r.message for r in caplog.records] == [True]
+
+
+PORTED = MIDDLEWARE["forwardedPort"]
+
+# The ways an address reaches a core: a header selector, the X-Forwarded-For one, the
+# framework's own accessor and a caller's own function.
+PORTED_SELECTORS: dict[str, tuple[Any, Callable[[str], Any]]] = {
+    "header": (SELECTORS.header("X-Client-IP"), lambda ip: Req({"X-Client-IP": ip})),
+    "xff": (SELECTORS.xff(), lambda ip: Req({"X-Forwarded-For": f"{ip}, 9.9.9.9"})),
+    "default": (None, lambda ip: Req(ip=ip)),
+    "own": (lambda request: request.headers.get("x-own"), lambda ip: Req({"X-Own": ip})),
+}
+
+
+def _evaluate_ported(
+    flavor: str, selector: Any, request: Any, routes: dict[str, dict[str, Any]], **options: Any
+) -> tuple[Lookup, list[str]]:
+    stub = Lookups(routes)
+    asynchronous = flavor == "async"
+    kind = AsyncInternetData if asynchronous else InternetData
+    client = kind(cache=False, retries=0, transport=stub.transport)
+    core_kind: Any = AsyncCore if asynchronous else Core
+    built = core_kind(Options(client=client, ip_selector=selector, **options), SELECTORS.default)
+    found = built.evaluate(request)
+    if asynchronous:
+        found = asyncio.run(found)
+    assert found is not None
+    return found, stub.calls
+
+
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+@pytest.mark.parametrize("name", list(PORTED_SELECTORS))
+@pytest.mark.parametrize("case", PORTED["cases"], ids=lambda c: c["name"])
+def test_an_address_a_proxy_wrote_with_its_port_is_looked_up_without_it(
+    flavor: str, name: str, case: dict[str, str]
+) -> None:
+    selector, request = PORTED_SELECTORS[name]
+    routes = {case["asked"]: {"body": {**PAID, "ip": case["asked"], "is_vpn": True}}}
+
+    lookup, calls = _evaluate_ported(
+        flavor, selector, request(case["address"]), routes, block_condition=PORTED["condition"]
+    )
+
+    assert len(calls) == PORTED["expect"]["requests"], calls
+    assert unquote(calls[0]).endswith(f"/{case['asked']}"), calls
+    assert lookup.ip == case["asked"]
+    assert lookup.blocked is PORTED["expect"]["blocked"], lookup.error
+
+
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+def test_a_private_address_with_its_port_is_warned_of_and_never_sent(flavor: str) -> None:
+    private = PORTED["private"]
+    warnings: list[str] = []
+
+    lookup, calls = _evaluate_ported(
+        flavor,
+        SELECTORS.header("X-Client-IP"),
+        Req({"X-Client-IP": private["address"]}),
+        {},
+        on_warn=warnings.append,
+    )
+
+    assert len(calls) == private["requests"]
+    assert lookup.ip == private["names"] and lookup.result is not None and lookup.result.is_bogon
+    assert len(warnings) == private["warnings"], warnings
+    assert f"as {private['names']}, which is not a public address" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "45.83.91.1:",
+        "45.83.91.1:123456",
+        "45.83.91.1:port",
+        "45.83.91.1:١",
+        "example.com:443",
+        "[2001:4860:4860::8888]443",
+        "[2001:4860:4860::8888]:",
+        "[2001:4860:4860::8888",
+        "[45.83.91.1]:443",
+        "::1:443",
+        "[2001:4860:4860::8888%" + "z" * 200 + "]:443",
+    ],
+)
+def test_anything_else_a_selector_answers_is_read_as_it_stands(text: str) -> None:
+    lookup, _ = _evaluate_ported(
+        "sync", SELECTORS.header("X-Client-IP"), Req({"X-Client-IP": text}), {}
+    )
+
+    assert lookup.ip == text
+
+
+@pytest.mark.parametrize("kind", [InternetData, AsyncInternetData])
+def test_the_clients_own_lookup_still_refuses_an_address_with_its_port(
+    kind: type[InternetData | AsyncInternetData],
+) -> None:
+    client = kind(transport=Lookups({}).transport)
+    for case in PORTED["cases"]:
+        if case["name"] == "bare-ipv6-is-read-whole":
+            continue
+        with pytest.raises(InternetDataError) as refused:
+            if isinstance(client, InternetData):
+                client.lookup(case["address"])
+            else:
+                asyncio.run(client.lookup(case["address"]))
+        assert refused.value.kind == "bad_request"

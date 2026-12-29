@@ -43,7 +43,7 @@ NOT_TEXT: dict[str, Any] = {
     "True": True,
     "bytes": b"8.8.8.8",
     "a list": ["8.8.8.8"],
-    "an ipaddress address": ipaddress.ip_address("8.8.8.8"),
+    "an ipaddress interface": ipaddress.ip_interface("8.8.8.8/24"),
 }
 
 
@@ -208,3 +208,26 @@ def test_the_async_core_reads_a_selector_answering_no_text_as_no_address() -> No
 
     assert lookup is not None and lookup.blocked is True
     assert isinstance(lookup.error, InternetDataError) and lookup.error.kind == "bad_request"
+
+
+@pytest.mark.parametrize("cls", [Core, AsyncCore])
+@pytest.mark.parametrize("address", [PUBLIC_IP, "2001:4860:4860::8888"], ids=["ipv4", "ipv6"])
+def test_a_selector_may_answer_an_ipaddress_address(
+    cls: type[Core[Req] | AsyncCore[Req]], address: str
+) -> None:
+    stub = Lookups({address: {"body": {**FREE, "ip": address, "is_vpn": True}}})
+    client = (InternetData if cls is Core else AsyncInternetData)(
+        cache=False, retries=0, transport=stub.transport
+    )
+    selector: Any = lambda request: ipaddress.ip_address(request.ip)
+    core = cls(
+        Options(client=client, ip_selector=selector, block_condition={"is_vpn": True}),
+        default_selector,
+    )
+
+    found: Any = core.evaluate(Req(address))
+    if isinstance(core, AsyncCore):
+        found = asyncio.run(found)
+
+    assert found is not None and found.blocked is True
+    assert found.ip == address and found.error is None
