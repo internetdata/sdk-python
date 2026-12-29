@@ -231,3 +231,127 @@ def test_a_selector_may_answer_an_ipaddress_address(
 
     assert found is not None and found.blocked is True
     assert found.ip == address and found.error is None
+
+
+def _lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == "internetdata"]
+
+
+@pytest.mark.parametrize("wrapped", [False, True], ids=["async def", "a lambda around one"])
+def test_an_async_on_warn_loses_no_line_on_the_sync_core(
+    wrapped: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def sink(message: str) -> None:
+        pass
+
+    on_warn: Any = (lambda message: sink(message)) if wrapped else sink
+    core: Core[Req] = Core(Options(on_warn=on_warn), lambda request: request.ip)
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        core.evaluate(Req(None))
+        core.evaluate(Req("10.0.0.1"))
+
+    lines = _lines(caplog)
+    assert any("no API key" not in line and "could not resolve" in line for line in lines), lines
+    assert any("as 10.0.0.1, which is not a public address" in line for line in lines), lines
+    assert sum("on_warn must be a plain function" in line for line in lines) == 1, lines
+
+
+def test_the_async_core_awaits_an_async_on_warn(caplog: pytest.LogCaptureFixture) -> None:
+    said: list[str] = []
+
+    async def sink(message: str) -> None:
+        await asyncio.sleep(0)
+        said.append(message)
+
+    async def main() -> None:
+        stub = Lookups({PUBLIC_IP: {"status": 500, "body": {"error": "down"}}})
+        async with AsyncInternetData(
+            "k_1", cache=False, retries=0, transport=stub.transport
+        ) as client:
+            on_warn: Any = sink
+            core: AsyncCore[Req] = AsyncCore(
+                Options(client=client, on_warn=on_warn), default_selector
+            )
+            await core.evaluate(Req(None))
+            assert len(said) == 1 and "could not resolve" in said[0], said
+            await core.evaluate(Req(PUBLIC_IP))
+            assert len(said) == 2 and "a lookup raised server_error" in said[1], said
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        asyncio.run(main())
+
+    assert _lines(caplog) == []
+
+
+def test_the_async_core_logs_what_it_says_while_it_is_built(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    said: list[str] = []
+
+    async def sink(message: str) -> None:
+        said.append(message)
+
+    on_warn: Any = sink
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        AsyncCore(Options(on_warn=on_warn), default_selector)
+
+    lines = _lines(caplog)
+    assert "no API key is set" in lines[0] and "on_warn must be a plain function" in lines[1]
+    assert len(lines) == 2 and said == []
+
+
+def test_an_async_on_warn_that_raises_does_not_fail_the_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def sink(message: str) -> None:
+        raise RuntimeError("the warning sink is down")
+
+    async def main() -> Lookup | None:
+        on_warn: Any = sink
+        core: AsyncCore[Req] = AsyncCore(Options(api_key="k_1", on_warn=on_warn), lambda _: None)
+        return await core.evaluate(Req())
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        lookup = asyncio.run(main())
+
+    assert lookup is not None and lookup.blocked is False
+    assert "could not resolve a client address" in caplog.text
+    assert "the warning sink is down" in caplog.text
+
+
+def test_an_async_on_warn_on_a_guard_loses_no_line(caplog: pytest.LogCaptureFixture) -> None:
+    async def sink(message: str) -> None:
+        pass
+
+    on_warn: Any = sink
+    guard = Guard({"asn": {"type": "hosting"}}, on_warn=on_warn)
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        guard.blocks(Lookup(blocked=False, ip=PUBLIC_IP, result=to_result(FREE)))
+
+    assert "asn.type" in caplog.text and "on_warn must be a plain function" in caplog.text
+
+
+def test_an_on_warn_that_schedules_its_own_task_is_left_to_it(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    said: list[str] = []
+    tasks: list[asyncio.Task[None]] = []
+
+    async def send(message: str) -> None:
+        said.append(message)
+
+    def on_warn(message: str) -> Any:
+        tasks.append(asyncio.ensure_future(send(message)))
+        return tasks[-1]
+
+    async def main() -> None:
+        core: AsyncCore[Req] = AsyncCore(Options(api_key="k_1", on_warn=on_warn), lambda _: None)
+        await core.evaluate(Req())
+        await asyncio.gather(*tasks)
+
+    with caplog.at_level(logging.WARNING, logger="internetdata"):
+        asyncio.run(main())
+
+    assert len(said) == 1 and _lines(caplog) == []

@@ -7,6 +7,7 @@ shared conformance corpus is asserted once for Python rather than once per frame
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
 import inspect
@@ -16,9 +17,9 @@ import re
 import string
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Generic, Literal, NamedTuple, TypeVar
+from typing import Generic, Literal, NamedTuple, TypeVar, cast
 
 from cachetools import TLRUCache
 
@@ -109,6 +110,12 @@ _NO_KEY = (
 # visitor can write into a header the selector trusts, so keyed on the message it would be logged
 # and remembered again for every new one.
 _BOGON_WARNING = "non-public client address"
+
+# Said once, beside the first line an async ``on_warn`` would have lost.
+_UNAWAITED = (
+    "internetdata: on_warn must be a plain function here: it answered an awaitable that "
+    "nothing awaits, so the line above went to the log instead"
+)
 
 # The one member of an answer that a request sending no agent never gets, so a condition
 # naming it is no plan gap for that request.
@@ -247,7 +254,9 @@ class Options(Generic[Req]):
     skip: Callable[[Req], bool] | None = None
     #: Where warnings go, a lookup that failed in passing included. Defaults to the
     #: "internetdata" logger, where a refused key, a spent quota and a lookup answered with a
-    #: 404, a wrong ``base_url``, are logged as errors.
+    #: 404, a wrong ``base_url``, are logged as errors. ``AsyncCore`` awaits an ``async def``
+    #: one before the request goes on; the lines of one that nothing can await, ``Core``'s,
+    #: ``Guard``'s and those said while a middleware is built, go to the logger instead.
     on_warn: Callable[[str], None] | None = None
     #: Let a verified crawler through. On, the request's own ``User-Agent``, its first 1,024
     #: bytes, goes with its lookup when it names a crawler and the client address is public,
@@ -306,7 +315,17 @@ class _Base(Generic[Req]):
         return self._condition is not None
 
     def _warn(self, message: str, key: str | None = None) -> None:
-        _warn_once(self._warned, self._options.on_warn, message, key)
+        if _first(self._warned, message if key is None else key):
+            self._tell(message)
+
+    def _tell(self, message: str) -> None:
+        pending = _say(self._options.on_warn, message)
+        if pending is not None:
+            self._hold(pending, message)
+
+    def _hold(self, pending: Awaitable[object], message: str) -> None:
+        """An async ``on_warn``'s line, which nothing here can await."""
+        _log_unawaited(self._warned, pending, message)
 
     def _skips(self, request: Req) -> bool:
         if self._options.skip is None:
@@ -463,10 +482,9 @@ class _Base(Generic[Req]):
         if not self._due("transient"):
             return
         outcome = "refused" if self._options.fail_closed else "let through"
-        _say(
-            self._options.on_warn,
+        self._tell(
             f"a lookup raised {kind}, so this request was {outcome} without being checked "
-            "(logged at most once a minute).",
+            "(logged at most once a minute)."
         )
 
     def _log_spent(self, ip: str, error: InternetDataError) -> None:
@@ -546,6 +564,10 @@ class Core(_Base[Req]):
 class AsyncCore(_Base[Req]):
     """The same, for an ASGI framework - FastAPI, Starlette, Litestar."""
 
+    # The lines an async ``on_warn`` is still to be awaited with, None while the core is being
+    # built, where nothing can await one.
+    _pending: list[tuple[Awaitable[object], str]] | None = None
+
     def __init__(
         self,
         options: Options[Req],
@@ -564,9 +586,35 @@ class AsyncCore(_Base[Req]):
             raise TypeError("AsyncCore needs an AsyncInternetData; use Core for a sync client")
         self._client = client
         self._warn_unkeyed()
+        self._pending = []
+
+    def _hold(self, pending: Awaitable[object], message: str) -> None:
+        if self._pending is None:
+            super()._hold(pending, message)
+        else:
+            self._pending.append((pending, message))
+
+    async def _deliver(self) -> None:
+        """Await an async ``on_warn`` with each line still waiting for it."""
+        while self._pending:
+            pending, message = self._pending.pop(0)
+            try:
+                await pending
+            except Exception:  # noqa: BLE001 - a warning sink that fails must never fail the request
+                _sink_raised(message)
+            except BaseException:
+                # Cancelled while the line was on its way.
+                _log.warning("%s", message)
+                raise
 
     async def evaluate(self, request: Req) -> Lookup | None:
         """Classify one request. Answers None when skip claimed it."""
+        try:
+            return await self._classify(request)
+        finally:
+            await self._deliver()
+
+    async def _classify(self, request: Req) -> Lookup | None:
         if self._skips(request):
             return None
         resolved = self._resolve(request)
@@ -763,28 +811,49 @@ def _report_missing(
 # A misconfiguration is the same on every request, so saying so once is a warning and
 # saying so a million times is an outage of its own. `key` is what counts as the same warning
 # where the message holds something a request chose.
-def _warn_once(
-    warned: set[str],
-    on_warn: Callable[[str], None] | None,
-    message: str,
-    key: str | None = None,
-) -> None:
-    key = message if key is None else key
+def _first(warned: set[str], key: str) -> bool:
     if key in warned:
-        return
+        return False
     warned.add(key)
-    _say(on_warn, message)
+    return True
 
 
-def _say(on_warn: Callable[[str], None] | None, message: str) -> None:
+def _warn_once(warned: set[str], on_warn: Callable[[str], None] | None, message: str) -> None:
+    if _first(warned, message):
+        pending = _say(on_warn, message)
+        if pending is not None:
+            _log_unawaited(warned, pending, message)
+
+
+def _say(on_warn: Callable[[str], None] | None, message: str) -> Awaitable[object] | None:
+    """Hand `message` to `on_warn`, or to the log where none is set or it raises. Answers what
+    `on_warn` returned where that is an awaitable nothing has scheduled, an ``async def``'s
+    coroutine: the line is lost unless the caller awaits it or hands it to `_log_unawaited`."""
     if on_warn is None:
         _log.warning("%s", message)
-        return
+        return None
     try:
-        on_warn(message)
+        answer = cast("Callable[[str], object]", on_warn)(message)
     except Exception:  # noqa: BLE001 - a warning sink that fails must never fail the request
-        _log.warning("%s", message)
-        _log.exception("internetdata: on_warn raised, so the warning above went to the log")
+        _sink_raised(message)
+        return None
+    # A task or a future runs by itself.
+    if inspect.isawaitable(answer) and not asyncio.isfuture(answer):
+        return answer
+    return None
+
+
+def _sink_raised(message: str) -> None:
+    _log.warning("%s", message)
+    _log.exception("internetdata: on_warn raised, so the warning above went to the log")
+
+
+def _log_unawaited(warned: set[str], pending: Awaitable[object], message: str) -> None:
+    if inspect.iscoroutine(pending):
+        pending.close()
+    _log.warning("%s", message)
+    if _first(warned, _UNAWAITED):
+        _log.warning("%s", _UNAWAITED)
 
 
 @dataclass(frozen=True, slots=True)
