@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.8.1 - 2026-12-29
+
+### Fixes
+
+- Middleware: an async on_warn holds a request no longer than its timeout ([`46f8846`](https://github.com/internetdata/sdk-python/commit/46f8846ddca799a2ef967db0870ef96ebf8c10ce))
+- An answer past what Python can read is a server_error, not a raw error ([`462afe5`](https://github.com/internetdata/sdk-python/commit/462afe5f64fe65fb44eb7e85c5ffc275c3b5eb4a))
+- A batch that waited on a canceled one asks again as one batch ([`5858550`](https://github.com/internetdata/sdk-python/commit/5858550ba1b4cce079b7afb7535bf88c3df0fa0a))
+- Refuse a base_url whose password ends the host early ([`09ea10a`](https://github.com/internetdata/sdk-python/commit/09ea10a3534e4b3f96c360518219ba01f5d8e1b5))
+- Middleware: an async on_warn no longer loses its warnings ([`0e3d5c2`](https://github.com/internetdata/sdk-python/commit/0e3d5c27d899784ebc8055b8fa52c983c4ab6913))
+- Middleware: look up an address written with its port or as an ipaddress object ([`3364df8`](https://github.com/internetdata/sdk-python/commit/3364df86e51ba89b959608efbfcd49872e7ff22f))
+- Middleware: recognize three more crawlers ([`69f71e8`](https://github.com/internetdata/sdk-python/commit/69f71e8d39cc4db163e3980f7a3c2d1221e0cc48))
+
 ## 3.8.0 - 2026-12-28
 
 ### Features
