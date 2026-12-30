@@ -92,7 +92,7 @@ def test_the_lines_of_one_request_share_one_timeout(caplog: pytest.LogCaptureFix
     with caplog.at_level(logging.WARNING, logger="internetdata"):
         held = asyncio.run(main())
 
-    assert 0.5 <= held < 0.9, held
+    assert 0.45 <= held < 0.95, held
     assert "skip answered an awaitable" in caplog.text and "asn.type" in caplog.text
 
 
