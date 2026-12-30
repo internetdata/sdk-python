@@ -212,7 +212,9 @@ def test_a_base_url_with_no_login_is_taken_as_before(flavor: str) -> None:
         seen.append(str(request.url))
         return httpx.Response(404, json={})
 
-    client = kind(base_url="https://h.example/a%40b", transport=httpx.MockTransport(serve), retries=0)
+    client = kind(
+        base_url="https://h.example/a%40b", transport=httpx.MockTransport(serve), retries=0
+    )
     with pytest.raises(InternetDataError):
         if isinstance(client, InternetData):
             client.lookup("8.8.8.8")
