@@ -465,7 +465,7 @@ class AsyncInternetData:
             if is_bogon(ip):
                 answers[ip] = bogon_result(ip)
                 continue
-            refused = unsendable(ip, agents.get(ip))
+            refused = unsendable(ip)
             if refused is not None:
                 answers[ip] = refused
                 continue

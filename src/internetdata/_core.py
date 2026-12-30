@@ -556,15 +556,21 @@ def check_concurrency(concurrency: int | None) -> None:
 Key = tuple[str, str | None]
 
 
+# A surrogate has no UTF-8, so no request can hold one.
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+
+
 def check_user_agent(user_agent: str | None) -> str | None:
     """The user agent a lookup sends, None for none: the empty string is none, as the API
-    reads `user_agent=`, and a long one is sent whole for the API to cut. Anything but a
-    string is a `TypeError` here, before it can reach the query string as its repr."""
+    reads `user_agent=`, and a long one is sent whole for the API to cut. A surrogate goes as
+    U+FFFD: a visitor writes the agent, and a lookup refused over it would let that visitor
+    through a middleware. Anything but a string is a `TypeError` here, before it can reach the
+    query string as its repr."""
     if user_agent is None or user_agent == "":
         return None
     if not isinstance(user_agent, str):
         raise TypeError(f"user_agent must be a string or None, not {type(user_agent).__name__}")
-    return user_agent
+    return _SURROGATE.sub("\ufffd", user_agent)
 
 
 def check_user_agents(user_agents: Mapping[str, str] | None) -> dict[str, str]:
@@ -791,12 +797,11 @@ def written(build: Callable[[], httpx.Request]) -> httpx.Request:
     )
 
 
-def unsendable(ip: str, agent: str | None) -> InternetDataError | None:
-    """The error of a batch entry whose address or user agent has no UTF-8, which would
-    otherwise fail every address sent with it, or None."""
+def unsendable(ip: str) -> InternetDataError | None:
+    """The error of a batch entry whose address has no UTF-8, which would otherwise fail every
+    address sent with it, or None. A user agent's surrogate is replaced before this."""
     try:
         ip.encode("utf-8")
-        (agent or "").encode("utf-8")
     except UnicodeError:
         return InternetDataError("bad_request", "no request can hold this text: it has no UTF-8")
     return None
