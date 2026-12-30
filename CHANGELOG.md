@@ -2,6 +2,22 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.8.2 - 2026-12-30
+
+### Fixes
+
+- Type hints: ip_selector may answer an address object, and on_warn may be async ([`58bd23d`](https://github.com/internetdata/sdk-python/commit/58bd23dbe94cf3d33689ad72925895c7595fe94b))
+- Send U+FFFD in place of a lone surrogate in a user agent ([`f2a9294`](https://github.com/internetdata/sdk-python/commit/f2a929470598350cdf2d101b9d603af7d81432e5))
+- Middleware: an async on_warn holds a request for its own lines alone ([`dc07d12`](https://github.com/internetdata/sdk-python/commit/dc07d124d4715e0adf88f00e7bd7aaad7bff0937))
+- The wait between retries stops growing at a minute ([`1764ca3`](https://github.com/internetdata/sdk-python/commit/1764ca30a6b0951c66197cf0474a79ae6a692612))
+- Give each call its own result.raw, so editing one answer changes no later one ([`db68093`](https://github.com/internetdata/sdk-python/commit/db6809370753fc88099b562bfb9640dd52227ea4))
+- Middleware: a depth or a term it cannot use is refused where it is set ([`1f93148`](https://github.com/internetdata/sdk-python/commit/1f93148e9eea450b6d66ce4a3d1b77ffe69e51a3))
+- Middleware: log a lookup that raises anything but the library's error ([`dad3946`](https://github.com/internetdata/sdk-python/commit/dad3946140aa5d9e37d517e2ccbab1a5d40f1e48))
+- Middleware: printing its options no longer shows the API key or a base_url password ([`bf5575a`](https://github.com/internetdata/sdk-python/commit/bf5575aea1a878172f3a6f3ea78e8f10802c9fcf))
+- Middleware: recognize more crawlers ([`f45f3b6`](https://github.com/internetdata/sdk-python/commit/f45f3b6b1077d84f8954cf3ee966b3f282829abf))
+- Refuse every @ past the host in base_url: write a literal one as %40 ([`54a537c`](https://github.com/internetdata/sdk-python/commit/54a537c9bfc026e813c023f7df70ce1d3fa0eab7))
+- Take the published spec of 2026-12-29: new words for a low ISP proxy confidence ([`4418cda`](https://github.com/internetdata/sdk-python/commit/4418cdad0d97db584b5d7a6386c600e7047b62e0))
+
 ## 3.8.1 - 2026-12-29
 
 ### Fixes
