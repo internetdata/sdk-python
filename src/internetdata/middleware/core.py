@@ -911,6 +911,13 @@ def bind_selectors(view: Callable[[Req], RequestView]) -> Selectors[Req]:
         return view(request).framework_ip()
 
     def xff(depth: int = 0) -> IpSelector[Req]:
+        # Here, where the middleware is configured: a string from the environment or a float
+        # failed every request, and a negative one read the entry the visitor writes.
+        if isinstance(depth, bool) or not isinstance(depth, int):
+            raise TypeError(f"xff_ip_selector takes a whole number, not {type(depth).__name__}")
+        if depth < 0:
+            raise ValueError(f"xff_ip_selector takes a number from 0, not {depth}")
+
         def select(request: Req) -> str | None:
             seen = view(request)
             raw = seen.header("X-Forwarded-For") or ""

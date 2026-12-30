@@ -94,7 +94,8 @@ def validate(condition: Conditions | None) -> None:
 
     A bound's limit that is no number (NaN, text, a bool, a list or an object) is refused: a
     NaN limit held for every answer carrying the member, and text raised on every request. A
-    NaN given as a term equals no answer. A limit of ``None`` is unset, and a bound with no
+    NaN given as a term equals no answer, and neither does a term such as ``bytes``, a date, a
+    dict's keys or a generator, which raise ``TypeError``. A limit of ``None`` is unset, and a bound with no
     limit set constrains nothing.
     """
     if condition is None:
@@ -123,7 +124,7 @@ def validate(condition: Conditions | None) -> None:
 
 def _check_term(want: Any, path: str) -> None:
     """Refuse what no answer can be compared with under `path`, naming it: a bound's limit that
-    is no number, and a NaN."""
+    is no number, a NaN, and a value of a type no member of an answer can equal."""
     if isinstance(want, dict) and _is_bound(want):
         for side, limit in _limits(want).items():
             if not _is_number(limit):
@@ -131,7 +132,7 @@ def _check_term(want: Any, path: str) -> None:
                 raise ValueError(
                     f"internetdata: block condition {path}.{side} must be a number, not {got}"
                 )
-    elif isinstance(want, Mapping):
+    elif isinstance(want, dict):
         for member, inner in want.items():
             _check_term(inner, f"{path}.{member}")
     elif isinstance(want, (list, tuple, set, frozenset)):
@@ -139,6 +140,13 @@ def _check_term(want: Any, path: str) -> None:
             _check_term(entry, path)
     elif _is_nan(want):
         raise ValueError(f"internetdata: block condition {path} is NaN, which no answer equals")
+    elif want is not None and not (
+        isinstance(want, (str, numbers.Real, decimal.Decimal)) or dataclasses.is_dataclass(want)
+    ):
+        raise TypeError(
+            f"internetdata: block condition {path} is a {type(want).__name__}, which no answer "
+            "can be compared with; give a value, a dict, or a list, tuple or set of them"
+        )
 
 
 def _is_number(value: Any) -> bool:
