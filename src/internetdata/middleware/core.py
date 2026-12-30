@@ -228,8 +228,10 @@ class Options(Generic[Req]):
     #: two caches, and a cache is per instance because two keys can be on different
     #: plans and entitled to different fields.
     client: InternetData | AsyncInternetData | None = None
-    api_key: str | None = None
-    base_url: str | None = None
+    # Neither is printed: a repr, or a traceback that records local variables, showed the
+    # key and a base URL's password.
+    api_key: str | None = field(default=None, repr=False)
+    base_url: str | None = field(default=None, repr=False)
     #: How long a lookup may hold the request, in seconds. Defaults to 2.5, which None reads
     #: as too, a much tighter bound than a client's own. Applied to each lookup rather than
     #: to the client, so it holds for a ``client`` you pass in without changing that client's
