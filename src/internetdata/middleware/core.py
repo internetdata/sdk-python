@@ -8,6 +8,7 @@ shared conformance corpus is asserted once for Python rather than once per frame
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import functools
 import hashlib
 import inspect
@@ -115,6 +116,14 @@ _BOGON_WARNING = "non-public client address"
 _UNAWAITED = (
     "internetdata: on_warn must be a plain function here: it answered an awaitable that "
     "nothing awaits, so the line above went to the log instead"
+)
+
+# The core whose ``evaluate`` is under way in this context, and the lines of that call an async
+# ``on_warn`` is still to be awaited with. A core is one instance for every request, so a list on
+# it had one request await another's line, and two threads take the same one.
+_Line = tuple[Awaitable[object], str]
+_WAITING: contextvars.ContextVar[tuple[object, list[_Line]] | None] = contextvars.ContextVar(
+    "internetdata_on_warn", default=None
 )
 
 # The one member of an answer that a request sending no agent never gets, so a condition
@@ -257,9 +266,9 @@ class Options(Generic[Req]):
     #: Where warnings go, a lookup that failed in passing included. Defaults to the
     #: "internetdata" logger, where a refused key, a spent quota and a lookup answered with a
     #: 404, a wrong ``base_url``, are logged as errors. ``AsyncCore`` awaits an ``async def``
-    #: one before the request goes on, for ``timeout`` at the most; the lines of one that
-    #: nothing can await, ``Core``'s, ``Guard``'s and those said while a middleware is built,
-    #: go to the logger instead.
+    #: one before the request goes on, for ``timeout`` at the most however many lines the
+    #: request said; the lines of one that nothing can await, ``Core``'s, ``Guard``'s and those
+    #: said while a middleware is built, go to the logger instead.
     on_warn: Callable[[str], None] | None = None
     #: Let a verified crawler through. On, the request's own ``User-Agent``, its first 1,024
     #: bytes, goes with its lookup when it names a crawler and the client address is public,
@@ -582,10 +591,6 @@ class Core(_Base[Req]):
 class AsyncCore(_Base[Req]):
     """The same, for an ASGI framework - FastAPI, Starlette, Litestar."""
 
-    # The lines an async ``on_warn`` is still to be awaited with, None while the core is being
-    # built, where nothing can await one.
-    _pending: list[tuple[Awaitable[object], str]] | None = None
-
     def __init__(
         self,
         options: Options[Req],
@@ -604,27 +609,34 @@ class AsyncCore(_Base[Req]):
             raise TypeError("AsyncCore needs an AsyncInternetData; use Core for a sync client")
         self._client = client
         self._warn_unkeyed()
-        self._pending = []
 
     def _hold(self, pending: Awaitable[object], message: str) -> None:
-        if self._pending is None:
+        waiting = _WAITING.get()
+        # None outside ``evaluate``, as while the core is being built, where nothing can await.
+        if waiting is None or waiting[0] is not self:
             super()._hold(pending, message)
         else:
-            self._pending.append((pending, message))
+            waiting[1].append((pending, message))
 
-    async def _deliver(self) -> None:
-        """Await an async ``on_warn`` with each line still waiting for it, holding the request
-        no longer for one than a lookup may."""
-        while self._pending:
-            pending, message = self._pending.pop(0)
+    async def _deliver(self, lines: list[_Line]) -> None:
+        """Await an async ``on_warn`` with each of one request's lines, holding that request no
+        longer for them all than a lookup may."""
+        if not lines:
+            return
+        end = asyncio.get_running_loop().time() + self._timeout
+        for index, (pending, message) in enumerate(lines):
             try:
-                async with asyncio.timeout(self._timeout):
+                async with asyncio.timeout_at(end):
                     await pending
             except asyncio.CancelledError:
                 task = asyncio.current_task()
                 # The request's own cancellation, not one `on_warn` raised by itself.
                 if task is not None and task.cancelling():
                     _log.warning("%s", message)
+                    for unsent, line in lines[index + 1 :]:
+                        if inspect.iscoroutine(unsent):
+                            unsent.close()
+                        _log.warning("%s", line)
                     raise
                 _sink_failed(message)
             except Exception:  # noqa: BLE001 - a warning sink that fails must never fail the request
@@ -632,10 +644,13 @@ class AsyncCore(_Base[Req]):
 
     async def evaluate(self, request: Req) -> Lookup | None:
         """Classify one request. Answers None when skip claimed it."""
+        lines: list[_Line] = []
+        token = _WAITING.set((self, lines))
         try:
             return await self._classify(request)
         finally:
-            await self._deliver()
+            _WAITING.reset(token)
+            await self._deliver(lines)
 
     async def _classify(self, request: Req) -> Lookup | None:
         if self._skips(request):
