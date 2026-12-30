@@ -133,7 +133,8 @@ class InternetData:
 
     `base_url` is where the API is, and None or an empty one means the default. Anything but an
     http or https URL with a host, and a port that is no number up to 65535 where it names one,
-    is a `ValueError` here, which does not repeat it. A user and password in it go as Basic auth
+    is a `ValueError` here, which does not repeat it, and so is an `@` anywhere past the host:
+    write a literal one in a path as `%40`. A user and password before the host go as Basic auth
     only where there is no `api_key`, which otherwise takes the `Authorization` header.
 
     The cache is per instance, so an answer is never shared between two clients holding

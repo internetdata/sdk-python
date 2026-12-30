@@ -212,13 +212,13 @@ def test_a_base_url_with_no_login_is_taken_as_before(flavor: str) -> None:
         seen.append(str(request.url))
         return httpx.Response(404, json={})
 
-    client = kind(base_url="https://h.example/a@b", transport=httpx.MockTransport(serve), retries=0)
+    client = kind(base_url="https://h.example/a%40b", transport=httpx.MockTransport(serve), retries=0)
     with pytest.raises(InternetDataError):
         if isinstance(client, InternetData):
             client.lookup("8.8.8.8")
         else:
             asyncio.run(client.lookup("8.8.8.8"))
-    assert seen == ["https://h.example/a@b/8.8.8.8"]
+    assert seen == ["https://h.example/a%40b/8.8.8.8"]
 
 
 # A password with a raw /, ? or # ends the host early, so the URL read as another host's.
@@ -231,13 +231,23 @@ REFUSED = [
     "https://alice:123/456@[::1]",
     "https://alice/456@api.internetdata.io",
     "https://bob:pw@alice:123/456@api.internetdata.io",
-]
-ACCEPTED = [
-    *CORPUS["accepted"],
     "https://proxy.example.test/v1/@edge",
     "https://proxy.example.test:8443/v1/@edge",
     "https://proxy.example.test/a@b",
+    "https://proxy.example.test/@v1",
     "https://[::1]/a@b",
+    "https://proxy.example.test/v1?to=ops@edge",
+    "https://proxy.example.test/v1#@edge",
+    "https://proxy.example.test//@edge",
+    "https://proxy.example.test/v1\\@edge",
+]
+# A literal @ is written %40, and a login before the host is taken as it is.
+ACCEPTED = [
+    *CORPUS["accepted"],
+    "https://proxy.example.test/v1/%40edge",
+    "https://proxy.example.test:8443/a%40b?to=ops%40edge#%40",
+    "https://bob:p%40ss@proxy.example.test/",
+    "https://bob:pa@ss@proxy.example.test",
 ]
 
 
@@ -256,14 +266,14 @@ def test_a_password_that_ends_the_host_early_is_refused_where_it_is_set(
         kind("k_1", base_url=base_url, transport=httpx.MockTransport(serve))
 
     told = str(refused.value)
-    for part in ("alice", "123", "456", "internetdata", "localhost", base_url):
+    for part in ("alice", "123", "456", "internetdata", "localhost", "edge", base_url):
         assert part not in told
     assert refused.value.__context__ is None and sent == []
 
 
 @pytest.mark.parametrize("kind", [InternetData, AsyncInternetData])
 @pytest.mark.parametrize("base_url", ACCEPTED)
-def test_an_at_sign_a_path_means_is_taken(
+def test_an_at_sign_written_as_an_escape_or_before_the_host_is_taken(
     kind: type[InternetData | AsyncInternetData], base_url: str
 ) -> None:
     kind("k_1", base_url=base_url)
