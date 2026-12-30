@@ -399,3 +399,30 @@ def test_a_request_canceled_while_an_async_on_warn_runs_stays_canceled(
         assert asyncio.run(main()) is True
 
     assert "could not resolve a client address" in caplog.text
+
+
+@pytest.mark.parametrize("fail_closed", [False, True], ids=["fail-open", "fail-closed"])
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+def test_a_lookup_that_raises_anything_else_is_logged_once_a_minute(
+    flavor: str, fail_closed: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    client: Any = InternetData() if flavor == "sync" else AsyncInternetData()
+    if flavor == "sync":
+        client.close()
+    else:
+        asyncio.run(client.aclose())
+    options: Options[Req] = Options(client=client, fail_closed=fail_closed)
+    built: Any = (Core if flavor == "sync" else AsyncCore)(options, default_selector)
+
+    with caplog.at_level(logging.ERROR, logger="internetdata"):
+        for _ in range(3):
+            found = (
+                built.evaluate(Req()) if flavor == "sync" else asyncio.run(built.evaluate(Req()))
+            )
+            assert found is not None and found.blocked is fail_closed
+            assert type(found.error) is RuntimeError
+
+    [line] = [record.getMessage() for record in caplog.records]
+    assert "a lookup raised RuntimeError" in line
+    assert ("refused" if fail_closed else "let through") in line
+    assert PUBLIC_IP not in line and "closed." not in line

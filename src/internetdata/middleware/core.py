@@ -440,6 +440,8 @@ class _Base(Generic[Req]):
             # gateway that decodes "%2F" may answer that path 404 itself.
             elif error.kind == "bad_request" and error.status == 404 and "%" not in ip:
                 self._log_wrong_base_url()
+        else:
+            self._report_unexpected(type(error).__name__)
         return Lookup(blocked=self._options.fail_closed, ip=ip, error=error)
 
     def _due(self, clock: str) -> bool:
@@ -476,6 +478,19 @@ class _Base(Generic[Req]):
             "internetdata: a lookup raised bad_request: it was answered with a 404, which the "
             "API never sends for an address, so requests are not being checked. This one was "
             "%s, with nothing attached. Check the base URL (logged at most once a minute).",
+            "refused" if self._options.fail_closed else "let through",
+        )
+
+    def _report_unexpected(self, raised: str) -> None:
+        """A lookup that raised something other than this library's error, such as a client
+        that was closed, is logged at error level. The line holds the exception's type alone,
+        since its message can hold the request's text."""
+        if not self._due("unexpected"):
+            return
+        _log.error(
+            "internetdata: a lookup raised %s, so requests are not being checked. This one was "
+            "%s, with nothing attached (logged at most once a minute).",
+            raised,
             "refused" if self._options.fail_closed else "let through",
         )
 
