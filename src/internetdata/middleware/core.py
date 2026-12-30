@@ -20,12 +20,13 @@ import threading
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Generic, Literal, NamedTuple, TypeVar, cast
+from typing import Generic, Literal, NamedTuple, TypeVar
 
 from cachetools import TLRUCache
 
 from .._core import (
     DEFAULT_BASE_URL,
+    Address,
     _is_address_object,
     check_api_key,
     check_retries,
@@ -64,6 +65,10 @@ Req = TypeVar("Req")
 #: application configured it. You know your framework and your edge, so this is yours
 #: to choose.
 IpSelector = Callable[[Req], "str | None"]
+
+# What the core takes from a selector, wider than the shared selectors answer: an `ipaddress`
+# address too.
+_AnySelector = Callable[[Req], "str | Address | None"]
 
 #: What to do when a condition names a member the plan does not serve.
 MissingFieldAction = Literal["warn", "raise", "ignore"]
@@ -252,7 +257,7 @@ class Options(Generic[Req]):
     #: ``ValueError`` when the middleware is built.
     retries: float | None = DEFAULT_RETRIES
     #: How the client address is decided. Defaults to the framework's own accessor.
-    ip_selector: IpSelector[Req] | None = None
+    ip_selector: _AnySelector[Req] | None = None
     #: What to block on. Leave it None to only enrich the request and leave the
     #: decision to your own code.
     block_condition: Conditions | None = None
@@ -269,7 +274,7 @@ class Options(Generic[Req]):
     #: one before the request goes on, for ``timeout`` at the most however many lines the
     #: request said; the lines of one that nothing can await, ``Core``'s, ``Guard``'s and those
     #: said while a middleware is built, go to the logger instead.
-    on_warn: Callable[[str], None] | None = None
+    on_warn: Callable[[str], object] | None = None
     #: Let a verified crawler through. On, the request's own ``User-Agent``, its first 1,024
     #: bytes, goes with its lookup when it names a crawler and the client address is public,
     #: and a request whose answer's ``user_agent.verdict`` is
@@ -293,7 +298,7 @@ class _Base(Generic[Req]):
     def __init__(
         self,
         options: Options[Req],
-        default_ip_selector: IpSelector[Req],
+        default_ip_selector: _AnySelector[Req],
         user_agent: UserAgentSelector[Req] | None,
         timer: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -552,7 +557,7 @@ class Core(_Base[Req]):
     def __init__(
         self,
         options: Options[Req],
-        default_ip_selector: IpSelector[Req],
+        default_ip_selector: _AnySelector[Req],
         user_agent: UserAgentSelector[Req] | None = None,
         *,
         timer: Callable[[], float] = time.monotonic,
@@ -594,7 +599,7 @@ class AsyncCore(_Base[Req]):
     def __init__(
         self,
         options: Options[Req],
-        default_ip_selector: IpSelector[Req],
+        default_ip_selector: _AnySelector[Req],
         user_agent: UserAgentSelector[Req] | None = None,
         *,
         timer: Callable[[], float] = time.monotonic,
@@ -689,7 +694,7 @@ class Guard:
         *,
         fail_closed: bool = False,
         on_missing_field: MissingFieldAction = "warn",
-        on_warn: Callable[[str], None] | None = None,
+        on_warn: Callable[[str], object] | None = None,
         name: str = "block condition",
     ) -> None:
         if condition is None:
@@ -856,14 +861,14 @@ def _first(warned: set[str], key: str) -> bool:
     return True
 
 
-def _warn_once(warned: set[str], on_warn: Callable[[str], None] | None, message: str) -> None:
+def _warn_once(warned: set[str], on_warn: Callable[[str], object] | None, message: str) -> None:
     if _first(warned, message):
         pending = _say(on_warn, message)
         if pending is not None:
             _log_unawaited(warned, pending, message)
 
 
-def _say(on_warn: Callable[[str], None] | None, message: str) -> Awaitable[object] | None:
+def _say(on_warn: Callable[[str], object] | None, message: str) -> Awaitable[object] | None:
     """Hand `message` to `on_warn`, or to the log where none is set or it raises. Answers what
     `on_warn` returned where that is an awaitable nothing has scheduled, an ``async def``'s
     coroutine: the line is lost unless the caller awaits it or hands it to `_log_unawaited`."""
@@ -871,7 +876,7 @@ def _say(on_warn: Callable[[str], None] | None, message: str) -> Awaitable[objec
         _log.warning("%s", message)
         return None
     try:
-        answer = cast("Callable[[str], object]", on_warn)(message)
+        answer = on_warn(message)
     except Exception:  # noqa: BLE001 - a warning sink that fails must never fail the request
         _sink_failed(message)
         return None
