@@ -25,8 +25,7 @@ class IspproxyDetail:
             last_seen (str | Unset): The last day it was listed, earlier than the newest day once it is no longer listed.
             confidence (IspproxyDetailConfidence | Unset): How sure we are that the address is an ISP proxy: `high` where
                 we're sure, `medium`
-                where it likely is, and `low` where it may be, on evidence too weak to block it on
-                alone.
+                where it likely is, and `low` where we're less sure than that.
     """
 
     provider: str | Unset = UNSET
