@@ -213,7 +213,7 @@ def test_the_cache_serves_an_answer_only_for_the_same_pair(make_client: ClientFa
     assert origin.agents == [None, "agent-a", "agent-b"]
     assert again.user_agent is not None
     assert plain.user_agent is None
-    assert batched[PUBLIC_IP] is again
+    assert batched[PUBLIC_IP] == again
 
 
 def test_a_batch_caches_each_entry_on_its_pair(make_client: ClientFactory) -> None:

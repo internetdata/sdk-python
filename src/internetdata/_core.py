@@ -7,6 +7,7 @@ import asyncio
 import base64
 import contextlib
 import contextvars
+import dataclasses
 import hashlib
 import ipaddress
 import json
@@ -1229,12 +1230,29 @@ def raise_if_capped(answer: A) -> A:
     return answer
 
 
-def raise_capped_entries(answers: dict[str, Result | InternetDataError]) -> None:
-    """Each batch entry whose `cap_reached` is true becomes its `CappedAnswerError`,
-    in place: the entry's value is the error, as a failing address's is, and the batch returns."""
+def own_entries(answers: dict[str, Result | InternetDataError]) -> None:
+    """Each batch entry as the caller's own, in place: an answer with its own `raw`, and one
+    whose `cap_reached` is true as its `CappedAnswerError`, as a failing address's value is its
+    error, so the batch returns."""
     for ip, answer in answers.items():
-        if isinstance(answer, Result) and answer.cap_reached is True:
-            answers[ip] = CappedAnswerError(answer)
+        if isinstance(answer, Result):
+            answer = own_answer(answer)
+            answers[ip] = CappedAnswerError(answer) if answer.cap_reached is True else answer
+
+
+def own_answer(result: Result) -> Result:
+    """`result` with a `raw` that no other call holds. The cache, and a request calls share,
+    hand one answer to all of them, so a caller editing its `raw` edited theirs."""
+    # Walked without recursion: an answer can nest deeper than Python code can follow.
+    top: dict[str, Any] = dict(result.raw)
+    unread: list[Any] = [top]
+    while unread:
+        held = unread.pop()
+        for key, value in held.items() if isinstance(held, dict) else enumerate(held):
+            if isinstance(value, dict | list):
+                held[key] = value.copy()
+                unread.append(held[key])
+    return dataclasses.replace(result, raw=top)
 
 
 class Cache:

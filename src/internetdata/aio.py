@@ -69,10 +69,11 @@ from ._core import (
     oauth_base,
     oauth_body,
     oauth_request_async,
+    own_answer,
+    own_entries,
     parse_body,
     part_file,
     pkce_challenge,
-    raise_capped_entries,
     raise_if_capped,
     redirect_location,
     registration_body,
@@ -234,7 +235,7 @@ class AsyncInternetData:
         with it as its `result`, never retried, fresh or from the cache. A spent quota is a
         `429` without `Retry-After`, raised as `quota_exceeded` and never retried.
         """
-        return raise_if_capped(await self._answer(ip, user_agent, retries, timeout))
+        return raise_if_capped(own_answer(await self._answer(ip, user_agent, retries, timeout)))
 
     async def _answer(
         self, ip: Address, user_agent: str | None, retries: float | None, timeout: float | None
@@ -530,7 +531,7 @@ class AsyncInternetData:
                     timeout=timeout,
                 )
             )
-        raise_capped_entries(answers)
+        own_entries(answers)
         return {ip: answers[carried(ip)] for ip in asked}
 
     # One POST /batch, mapped back onto the addresses it was asked about. A chunk-level

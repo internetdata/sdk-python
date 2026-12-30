@@ -64,10 +64,11 @@ from ._core import (
     oauth_base,
     oauth_body,
     oauth_request,
+    own_answer,
+    own_entries,
     parse_body,
     part_file,
     pkce_challenge,
-    raise_capped_entries,
     raise_if_capped,
     redirect_location,
     registration_body,
@@ -242,7 +243,7 @@ class InternetData:
         with it as its `result`, never retried, fresh or from the cache. A spent quota is a
         `429` without `Retry-After`, raised as `quota_exceeded` and never retried.
         """
-        return raise_if_capped(self._answer(ip, user_agent, retries, timeout))
+        return raise_if_capped(own_answer(self._answer(ip, user_agent, retries, timeout)))
 
     def _answer(
         self, ip: Address, user_agent: str | None, retries: float | None, timeout: float | None
@@ -527,7 +528,7 @@ class InternetData:
                     timeout=timeout,
                 )
             )
-        raise_capped_entries(answers)
+        own_entries(answers)
         return {ip: answers[carried(ip)] for ip in asked}
 
     def close(self) -> None:
