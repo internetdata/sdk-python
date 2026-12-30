@@ -73,6 +73,9 @@ DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 TRANSFER_CHUNK_BYTES = 1 << 20
 
 _BACKOFF_BASE = 1.0
+# The longest the backoff waits between two attempts. Doubling without an end, it passed what
+# `time.sleep` can wait at the 34th retry.
+_BACKOFF_CAP = 60.0
 
 # The longest wait the sync client's clock can count, about 292 years: past it a lock's
 # wait, `socket.settimeout` and `time.sleep` all raise OverflowError instead.
@@ -1209,7 +1212,8 @@ def retry_delay(err: InternetDataError, attempt: int, retries: float) -> float |
         return None
     if err.retry_after_seconds is not None and err.retry_after_seconds <= RETRY_AFTER_CEILING:
         return err.retry_after_seconds
-    return _BACKOFF_BASE * (2.0**attempt)
+    # The exponent is bounded too: `2.0**1024` is past a float's range.
+    return min(_BACKOFF_BASE * (2.0 ** min(attempt, 30)), _BACKOFF_CAP)
 
 
 # The longest a capped answer is cached, in seconds.
