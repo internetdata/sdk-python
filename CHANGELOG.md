@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.4.1 are described by their release commits.
 
+## 3.8.3 - 2027-01-01
+
+### Fixes
+
+- Reject backslashes and control characters before a base URL's path ([`75bee88`](https://github.com/internetdata/sdk-python/commit/75bee88f2029fa1e3c8a78106bf956c32b91f208))
+- Recognize more crawlers when allow_bots is enabled ([`172425d`](https://github.com/internetdata/sdk-python/commit/172425d0cac32b6eafaf41a30c2caf267950f715))
+
 ## 3.8.2 - 2026-12-30
 
 ### Fixes
