@@ -242,6 +242,11 @@ REFUSED = [
     "https://proxy.example.test/v1#@edge",
     "https://proxy.example.test//@edge",
     "https://proxy.example.test/v1\\@edge",
+    "https://proxy.example.test\\@edge",
+    "https://proxy.example.test:8443\\@edge/v1",
+    "https://alice:123\\456@edge",
+    "https://proxy.example.test\t@edge",
+    "https://proxy.example.test\x7f@edge",
 ]
 # A literal @ is written %40, and a login before the host is taken as it is.
 ACCEPTED = [
@@ -250,6 +255,8 @@ ACCEPTED = [
     "https://proxy.example.test:8443/a%40b?to=ops%40edge#%40",
     "https://bob:p%40ss@proxy.example.test/",
     "https://bob:pa@ss@proxy.example.test",
+    "https://alice%5Cuser:pa%09ss@proxy.example.test",
+    "https://proxy.example.test/a\\b",
 ]
 
 

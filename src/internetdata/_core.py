@@ -96,7 +96,8 @@ T = TypeVar("T")
 
 def check_base_url(base_url: str | None) -> str:
     """`base_url`, or the default for None or an empty one, once it is an http or https URL with
-    a host that httpx can read and no ``@`` past it.
+    a host that httpx can read, no raw backslash or control character before the path,
+    and no ``@`` past the host.
 
     Refused where it is SET: `https://h:abc` raised a raw `httpx.InvalidURL` from every call,
     while a port past 65535, or a URL with no scheme or no host, failed each one (3.7.0). Never
@@ -123,6 +124,14 @@ def check_base_url(base_url: str | None) -> str:
         )
     after = base_url.partition("://")[2]
     past = re.search(r"[/?#]", after)
+    authority = after if past is None else after[: past.start()]
+    # A browser ends the host at a backslash. httpx can treat it as part of a login
+    # and send the key to the host after the @ instead.
+    if re.search(r"[\\\x00-\x1f\x7f]", authority):
+        raise ValueError(
+            "base_url has a backslash or a control character before its path. "
+            "Write a backslash in a username or password as %5C."
+        )
     # A password with a raw /, ? or # ends the host early, so every @ past the host is refused:
     # `https://alice:123/456@api.internetdata.io` names the host `alice` and the port 123, and
     # the API key would be sent there.
